@@ -1,0 +1,24 @@
+# Java / Maven
+backend/target/
+*.jar
+*.war
+*.class
+.mvn/timing.properties
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+backend/src/main/resources/static/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & IDEs
+.DS_Store
+.idea/
+*.iml
+.vscode/
+*.log
+*.swp

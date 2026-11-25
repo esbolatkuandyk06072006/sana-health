@@ -1,0 +1,26 @@
+databases:
+  - name: sana-db
+    databaseName: sana_db
+    user: sana_user
+    plan: free
+
+services:
+  - type: web
+    name: sana-health
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sana-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APP_PUBLIC_URL
+        value: https://sana-health.onrender.com
+      - key: AI_API_KEY
+        sync: false
