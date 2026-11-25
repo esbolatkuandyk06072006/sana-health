@@ -1,0 +1,42 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: sana-health
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/sana_db}
+    username: ${SPRING_DATASOURCE_USERNAME:sana}
+    password: ${SPRING_DATASOURCE_PASSWORD:sana123}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    persistAuthorization: true
+    tagsSorter: alpha
+    operationsSorter: method
+
+app:
+  public-url: ${APP_PUBLIC_URL:http://localhost:8080}
+  jwt:
+    secret: ${JWT_SECRET:U2FuYUhlYWx0aFNlY3VyZUpXVFNlY3JldEtleUZvckphdmEyMVNwcmluZ0Jvb3QzMjAyNg==}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  ai:
+    api-key: ${AI_API_KEY:}
+    api-url: ${AI_API_URL:https://api.openai.com/v1/chat/completions}
+    model: ${AI_MODEL:gpt-4o-mini}
