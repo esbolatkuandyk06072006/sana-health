@@ -21,6 +21,7 @@ import { Avatar } from './components/Avatar';
 import { BookingModal } from './components/BookingModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { VerifyPage } from './components/VerifyPage';
+import { SanaMascot } from './components/SanaMascot';
 import { HomeView } from './views/HomeView';
 import { DoctorsView } from './views/DoctorsView';
 import { SanaAiView } from './views/SanaAiView';
@@ -38,6 +39,7 @@ export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('sana_theme') || 'light');
   const [lang, setLang] = useState(() => localStorage.getItem('sana_lang') || 'ru');
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState('home');
   const [verifyCode, setVerifyCode] = useState(() => parseVerifyCodeFromUrl());
 
@@ -111,32 +113,36 @@ export default function App() {
     refreshPublicData().catch(() => {});
 
     const initAuth = async () => {
-      const token = getStoredToken();
-      if (token) {
-        try {
-          const me = await apiFetch('/auth/me');
-          setUser(me);
-          if (me.role === 'DOCTOR') setTab('reception');
-          else if (me.role === 'ADMIN') setTab('admin');
-          await refreshPrivateData();
-          return;
-        } catch {
-          setStoredToken(null);
+      try {
+        const token = getStoredToken();
+        if (token) {
+          try {
+            const me = await apiFetch('/auth/me');
+            setUser(me);
+            if (me.role === 'DOCTOR') setTab('reception');
+            else if (me.role === 'ADMIN') setTab('admin');
+            await refreshPrivateData();
+            return;
+          } catch {
+            setStoredToken(null);
+          }
         }
-      }
-      // First visit: sign in demo patient seamlessly if user hasn't explicitly logged out
-      if (!sessionStorage.getItem('sana_logged_out')) {
-        try {
-          const res = await apiFetch('/auth/login', {
-            method: 'POST',
-            body: { email: 'patient@sana.app', password: 'Patient123!' },
-          });
-          setStoredToken(res.accessToken);
-          setUser(res.user);
-          await refreshPrivateData();
-        } catch {
-          // Stay guest if demo login unavailable
+        // First visit: sign in demo patient seamlessly if user hasn't explicitly logged out
+        if (!sessionStorage.getItem('sana_logged_out')) {
+          try {
+            const res = await apiFetch('/auth/login', {
+              method: 'POST',
+              body: { email: 'patient@sana.app', password: 'Patient123!' },
+            });
+            setStoredToken(res.accessToken);
+            setUser(res.user);
+            await refreshPrivateData();
+          } catch {
+            // Stay guest if demo login unavailable
+          }
         }
+      } finally {
+        setAuthReady(true);
       }
     };
     initAuth();
@@ -506,6 +512,15 @@ export default function App() {
             />
           )}
         </main>
+
+        {/* Floating Cartoon Medical Assistant Mascot */}
+        <SanaMascot
+          tab={tab}
+          userRole={user?.role}
+          lang={lang}
+          hidden={!authReady || tab === 'ai' || (!user && tab === 'settings')}
+          onOpenAi={() => setTab('ai')}
+        />
 
         {/* Floating Translucent Bottom Navigation Dock */}
         <nav className="bottom-dock-wrap" aria-label="Main navigation">
