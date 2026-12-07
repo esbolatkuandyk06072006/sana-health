@@ -27,6 +27,7 @@ public class SanaMapper {
             user.getAvatarUrl(),
             user.getPreferredLanguage(),
             doctorProfileId,
+            user.isTwoFactorEnabled(),
             user.getCreatedAt()
         );
     }

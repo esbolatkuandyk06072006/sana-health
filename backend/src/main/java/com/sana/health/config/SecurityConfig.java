@@ -41,7 +41,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Public API endpoints
                 .requestMatchers("/api/v1/health").permitAll()
-                .requestMatchers("/api/v1/auth/login", "/api/v1/auth/register").permitAll()
+                .requestMatchers("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/verify-2fa").permitAll()
                 .requestMatchers("/api/v1/verify/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/doctors/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/queue/live").permitAll()

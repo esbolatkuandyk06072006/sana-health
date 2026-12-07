@@ -33,6 +33,15 @@ public class User {
     @Column(nullable = false, length = 8)
     private String preferredLanguage = "ru";
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean twoFactorEnabled = false;
+
+    @Column(length = 128)
+    private String twoFactorSecret;
+
+    @Column(columnDefinition = "TEXT")
+    private String backupCodes;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -70,6 +79,15 @@ public class User {
 
     public String getPreferredLanguage() { return preferredLanguage; }
     public void setPreferredLanguage(String preferredLanguage) { this.preferredLanguage = preferredLanguage; }
+
+    public boolean isTwoFactorEnabled() { return twoFactorEnabled; }
+    public void setTwoFactorEnabled(boolean twoFactorEnabled) { this.twoFactorEnabled = twoFactorEnabled; }
+
+    public String getTwoFactorSecret() { return twoFactorSecret; }
+    public void setTwoFactorSecret(String twoFactorSecret) { this.twoFactorSecret = twoFactorSecret; }
+
+    public String getBackupCodes() { return backupCodes; }
+    public void setBackupCodes(String backupCodes) { this.backupCodes = backupCodes; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

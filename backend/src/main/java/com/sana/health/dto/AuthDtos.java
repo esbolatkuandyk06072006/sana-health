@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 
 public final class AuthDtos {
 
@@ -43,6 +44,7 @@ public final class AuthDtos {
         String avatarUrl,
         String preferredLanguage,
         Long doctorProfileId,
+        boolean twoFactorEnabled,
         Instant createdAt
     ) {}
 
@@ -50,6 +52,46 @@ public final class AuthDtos {
         String accessToken,
         String tokenType,
         long expiresInMs,
-        UserDto user
+        UserDto user,
+        boolean requiresTwoFactor,
+        String tempToken
+    ) {
+        public static AuthResponse success(String accessToken, long expiresInMs, UserDto user) {
+            return new AuthResponse(accessToken, "Bearer", expiresInMs, user, false, null);
+        }
+
+        public static AuthResponse twoFactorRequired(String tempToken) {
+            return new AuthResponse(null, null, 0L, null, true, tempToken);
+        }
+    }
+
+    public record TwoFactorStatusResponse(
+        boolean enabled,
+        int remainingBackupCodes
+    ) {}
+
+    public record TwoFactorSetupResponse(
+        String qrCodeBase64,
+        String manualKey,
+        String otpauthUri
+    ) {}
+
+    public record TwoFactorCodeRequest(
+        @NotBlank String code
+    ) {}
+
+    public record TwoFactorEnableResponse(
+        boolean enabled,
+        List<String> backupCodes
+    ) {}
+
+    public record TwoFactorDisableRequest(
+        String password,
+        String code
+    ) {}
+
+    public record VerifyTwoFactorRequest(
+        @NotBlank String tempToken,
+        @NotBlank String code
     ) {}
 }

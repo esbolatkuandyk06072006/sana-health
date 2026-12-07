@@ -29,4 +29,18 @@ class JwtSecurityTest {
         assertThat(jwtService.isTokenValid(token, "other@sana.app")).isFalse();
         assertThat(jwtService.isTokenValid(token + "tampered", "doctor@sana.app")).isFalse();
     }
+
+    @Test
+    @DisplayName("Temp 2FA token has scope=2FA_PENDING and cannot pass normal access token validation")
+    void shouldRejectTempTwoFactorTokenAsRegularAccessToken() {
+        User user = new User("patient@sana.app", "encoded", "Данияр", "+7707", Role.PATIENT, null);
+        user.setId(3L);
+
+        String tempToken = jwtService.generateTempTwoFactorToken(user);
+
+        assertThat(jwtService.extractScope(tempToken)).isEqualTo(JwtService.SCOPE_2FA_PENDING);
+        assertThat(jwtService.isTempTwoFactorTokenValid(tempToken)).isTrue();
+        assertThat(jwtService.isAccessTokenValid(tempToken, "patient@sana.app")).isFalse();
+        assertThat(jwtService.isTokenValid(tempToken, "patient@sana.app")).isFalse();
+    }
 }

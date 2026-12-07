@@ -134,9 +134,11 @@ export default function App() {
               method: 'POST',
               body: { email: 'patient@sana.app', password: 'Patient123!' },
             });
-            setStoredToken(res.accessToken);
-            setUser(res.user);
-            await refreshPrivateData();
+            if (res.accessToken && !res.requiresTwoFactor) {
+              setStoredToken(res.accessToken);
+              setUser(res.user);
+              await refreshPrivateData();
+            }
           } catch {
             // Stay guest if demo login unavailable
           }

@@ -16,6 +16,10 @@ import java.util.Map;
 @Service
 public class JwtService {
 
+    public static final String SCOPE_ACCESS = "ACCESS";
+    public static final String SCOPE_2FA_PENDING = "2FA_PENDING";
+    public static final long TWO_FACTOR_TEMP_EXPIRATION_MS = 5 * 60 * 1000L;
+
     private final SecretKey signingKey;
     private final long expirationMs;
 
@@ -45,7 +49,24 @@ public class JwtService {
             .claims(Map.of(
                 "uid", user.getId(),
                 "role", user.getRole().name(),
-                "name", user.getFullName()
+                "name", user.getFullName(),
+                "scope", SCOPE_ACCESS
+            ))
+            .issuedAt(now)
+            .expiration(expiry)
+            .signWith(signingKey)
+            .compact();
+    }
+
+    public String generateTempTwoFactorToken(User user) {
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + TWO_FACTOR_TEMP_EXPIRATION_MS);
+        return Jwts.builder()
+            .subject(user.getEmail())
+            .claims(Map.of(
+                "uid", user.getId(),
+                "role", user.getRole().name(),
+                "scope", SCOPE_2FA_PENDING
             ))
             .issuedAt(now)
             .expiration(expiry)
@@ -61,10 +82,34 @@ public class JwtService {
         return parseClaims(token).get("role", String.class);
     }
 
+    public String extractScope(String token) {
+        return parseClaims(token).get("scope", String.class);
+    }
+
     public boolean isTokenValid(String token, String expectedEmail) {
+        return isAccessTokenValid(token, expectedEmail);
+    }
+
+    public boolean isAccessTokenValid(String token, String expectedEmail) {
         try {
             Claims claims = parseClaims(token);
+            String scope = claims.get("scope", String.class);
+            if (SCOPE_2FA_PENDING.equals(scope)) {
+                return false;
+            }
             return claims.getSubject().equalsIgnoreCase(expectedEmail)
+                && claims.getExpiration().after(new Date());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean isTempTwoFactorTokenValid(String token) {
+        try {
+            Claims claims = parseClaims(token);
+            String scope = claims.get("scope", String.class);
+            return SCOPE_2FA_PENDING.equals(scope)
+                && claims.getSubject() != null
                 && claims.getExpiration().after(new Date());
         } catch (Exception e) {
             return false;

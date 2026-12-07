@@ -20,7 +20,7 @@ public class OpenApiConfig {
             .info(new Info()
                 .title("Sana Smart Clinic API")
                 .version("1.0.0")
-                .description("REST API + WebSocket STOMP медицинской платформы Sana: электронная медкарта (EMR), запись со слотами и Optimistic Locking, Allergy Guard, PDF-рецепты с QR-верификацией и ИИ-триаж Sana AI.")
+                .description("REST API + WebSocket STOMP медицинской платформы Sana: JWT + 2FA (TOTP RFC 6238), электронная медкарта (EMR), запись со слотами и Optimistic Locking, Allergy Guard, PDF-рецепты с QR-верификацией и ИИ-триаж Sana AI.")
                 .contact(new Contact().name("Sana Clinic Engineering").email("support@sana.app")))
             .addSecurityItem(new SecurityRequirement().addList(SECURITY_SCHEME_NAME))
             .components(new Components()

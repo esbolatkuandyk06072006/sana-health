@@ -27,6 +27,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
+    private final TwoFactorAuthService twoFactorAuthService;
     private final SanaMapper mapper;
 
     public AuthService(
@@ -36,6 +37,7 @@ public class AuthService {
         PasswordEncoder passwordEncoder,
         AuthenticationManager authenticationManager,
         JwtService jwtService,
+        TwoFactorAuthService twoFactorAuthService,
         SanaMapper mapper
     ) {
         this.userRepository = userRepository;
@@ -44,6 +46,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
+        this.twoFactorAuthService = twoFactorAuthService;
         this.mapper = mapper;
     }
 
@@ -68,7 +71,7 @@ public class AuthService {
         medicalRecordRepository.save(record);
 
         String token = jwtService.generateToken(user);
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), mapper.toUserDto(user, null));
+        return AuthResponse.success(token, jwtService.getExpirationMs(), mapper.toUserDto(user, null));
     }
 
     public AuthResponse login(LoginRequest req) {
@@ -77,11 +80,37 @@ public class AuthService {
         );
         User user = userRepository.findByEmailIgnoreCase(req.email().trim())
             .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден."));
+
+        if (user.isTwoFactorEnabled()) {
+            String tempToken = jwtService.generateTempTwoFactorToken(user);
+            return AuthResponse.twoFactorRequired(tempToken);
+        }
+
         Long doctorProfileId = doctorProfileRepository.findByUserId(user.getId())
             .map(DoctorProfile::getId)
             .orElse(null);
         String token = jwtService.generateToken(user);
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationMs(), mapper.toUserDto(user, doctorProfileId));
+        return AuthResponse.success(token, jwtService.getExpirationMs(), mapper.toUserDto(user, doctorProfileId));
+    }
+
+    @Transactional
+    public AuthResponse verifyTwoFactor(VerifyTwoFactorRequest req) {
+        if (!jwtService.isTempTwoFactorTokenValid(req.tempToken())) {
+            throw new BadRequestException("Сессия подтверждения 2FA истекла или недействительна. Выполните вход повторно.");
+        }
+        String email = jwtService.extractEmail(req.tempToken());
+        User user = userRepository.findByEmailIgnoreCase(email)
+            .orElseThrow(() -> new ResourceNotFoundException("Пользователь не найден."));
+
+        if (!twoFactorAuthService.verifyLoginCode(user, req.code())) {
+            throw new BadRequestException("Неверный код подтверждения 2FA или резервный код.");
+        }
+
+        Long doctorProfileId = doctorProfileRepository.findByUserId(user.getId())
+            .map(DoctorProfile::getId)
+            .orElse(null);
+        String token = jwtService.generateToken(user);
+        return AuthResponse.success(token, jwtService.getExpirationMs(), mapper.toUserDto(user, doctorProfileId));
     }
 
     public UserDto getCurrentUser(Long userId) {
