@@ -25,7 +25,17 @@
 - **Врач**: `doctor@sana.app` / `Doctor123!`
 - **Админ**: `admin@sana.app` / `Admin123!`
 
-## Локальный запуск (единый сервер на порту 8080)
+## Запуск 100% чистого Java 21 Desktop-приложения (без браузера и JS!)
+Нативное десктопное приложение на **Java 21 + Swing + FlatLaf + Graphics2D** (открывается в отдельном окне программы как Minecraft, со стартовой ЭКГ-анимацией, ИИН-регистрацией, 2FA, PDF+QR и говорящим Бэймаксом):
+```bash
+# Сборка JAR
+cd backend && mvn -B package -DskipTests
+
+# Запуск нативного Java-приложения (или двойной клик по "Sana Desktop.command" в Finder)
+./start-sana-desktop.sh
+```
+
+## Локальный веб-запуск (единый сервер на порту 8080)
 ```bash
 cd frontend && npm install && npm run build
 rm -rf ../backend/src/main/resources/static && cp -r dist ../backend/src/main/resources/static
