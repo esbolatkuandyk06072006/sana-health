@@ -39,6 +39,11 @@ public class SanaDesktopApplication {
                     SwingUtilities.invokeLater(() -> splash.markBackendReady(() -> {
                         SanaMainFrame frame = new SanaMainFrame(desktopCtx);
                         frame.setVisible(true);
+                        frame.toFront();
+                        SwingUtilities.invokeLater(() -> {
+                            frame.revalidate();
+                            frame.repaint();
+                        });
                     }));
                 } catch (Throwable ex) {
                     ex.printStackTrace();

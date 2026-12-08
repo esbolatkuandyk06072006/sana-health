@@ -10,9 +10,10 @@ import java.util.function.Consumer;
 
 /**
  * Pure Java Settings Panel:
+ * - New Year Festive Mode ToggleSwitch ("Новогоднее оформление 🎄", ON by default!)
  * - Light/Dark FlatLaf live switcher
  * - RU / ҚАЗ / EN language switcher
- * - Security -> Two-Factor Authentication (2FA TOTP) card + Setup/Disable dialogs (for ALL roles!)
+ * - Security -> Two-Factor Authentication (2FA TOTP) card + Setup/Disable dialogs
  * - Quick Demo Role Switcher (RBAC) + Profile + Logout
  */
 public class SettingsPanel extends JPanel {
@@ -21,7 +22,7 @@ public class SettingsPanel extends JPanel {
     private final Runnable onThemeOrLangChanged;
     private final Consumer<UserDto> onSwitchUser;
     private final Runnable onLogout;
-    private final JPanel content;
+    private final ScrollableWidthPanel content;
 
     public SettingsPanel(
         DesktopContext ctx,
@@ -37,10 +38,9 @@ public class SettingsPanel extends JPanel {
         setLayout(new BorderLayout());
         setBackground(DesktopTheme.bg());
 
-        content = new JPanel();
-        content.setOpaque(false);
+        content = new ScrollableWidthPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(18, 22, 110, 22));
+        content.setBorder(new EmptyBorder(26, 24, 140, 24));
         add(DesktopComponents.smoothScroll(content), BorderLayout.CENTER);
     }
 
@@ -50,17 +50,59 @@ public class SettingsPanel extends JPanel {
         if (user == null) return;
 
         JLabel title = new JLabel(DesktopI18n.t("navSettings"));
-        title.setFont(DesktopTheme.font(20, Font.BOLD));
+        title.setFont(DesktopTheme.font(21, Font.BOLD));
         title.setForeground(DesktopTheme.text());
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         content.add(title);
         content.add(Box.createVerticalStrut(14));
 
-        // 1. Appearance & Language Card
+        // 1. Appearance, Language & New Year Festive Mode Card
         RoundedCard appCard = new RoundedCard(18);
         appCard.setLayout(new BoxLayout(appCard, BoxLayout.Y_AXIS));
         appCard.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        // Festive Mode Toggle Row
+        JPanel festiveRow = new JPanel(new BorderLayout(12, 0));
+        festiveRow.setOpaque(false);
+        festiveRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel fText = new JPanel();
+        fText.setOpaque(false);
+        fText.setLayout(new BoxLayout(fText, BoxLayout.Y_AXIS));
+        JPanel fHead = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        fHead.setOpaque(false);
+        fHead.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel fLbl = new JLabel(DesktopI18n.t("festiveTitle"));
+        fLbl.setFont(DesktopTheme.font(14, Font.BOLD));
+        fLbl.setForeground(DesktopTheme.text());
+        PillBadge fBadge = new PillBadge(
+            DesktopTheme.isFestive() ? DesktopI18n.t("festiveOn") : DesktopI18n.t("festiveOff"),
+            DesktopTheme.isFestive() ? DesktopTheme.successSoft() : DesktopTheme.surfaceSubtle(),
+            DesktopTheme.isFestive() ? DesktopTheme.success() : DesktopTheme.textMuted()
+        );
+        fHead.add(fLbl);
+        fHead.add(fBadge);
+
+        JLabel fSub = new JLabel(DesktopI18n.t("festiveSub"));
+        fSub.setFont(DesktopTheme.font(12, Font.PLAIN));
+        fSub.setForeground(DesktopTheme.textSecondary());
+        fSub.setAlignmentX(Component.LEFT_ALIGNMENT);
+        fText.add(fHead);
+        fText.add(Box.createVerticalStrut(2));
+        fText.add(fSub);
+
+        ToggleSwitch festiveToggle = new ToggleSwitch(DesktopTheme.isFestive(), next -> {
+            DesktopTheme.setFestive(next);
+            onThemeOrLangChanged.run();
+        });
+        JPanel toggleWrap = new JPanel(new GridBagLayout());
+        toggleWrap.setOpaque(false);
+        toggleWrap.add(festiveToggle);
+
+        festiveRow.add(fText, BorderLayout.CENTER);
+        festiveRow.add(toggleWrap, BorderLayout.EAST);
+
+        // Light / Dark Theme Row
         JPanel themeRow = new JPanel(new BorderLayout());
         themeRow.setOpaque(false);
         themeRow.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -85,6 +127,7 @@ public class SettingsPanel extends JPanel {
         themeRow.add(tLbl, BorderLayout.WEST);
         themeRow.add(tBtns, BorderLayout.EAST);
 
+        // Language Row
         JPanel langRow = new JPanel(new BorderLayout());
         langRow.setOpaque(false);
         langRow.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -106,6 +149,10 @@ public class SettingsPanel extends JPanel {
         langRow.add(lLbl, BorderLayout.WEST);
         langRow.add(lBtns, BorderLayout.EAST);
 
+        appCard.add(festiveRow);
+        appCard.add(Box.createVerticalStrut(14));
+        appCard.add(new JSeparator());
+        appCard.add(Box.createVerticalStrut(14));
         appCard.add(themeRow);
         appCard.add(Box.createVerticalStrut(12));
         appCard.add(langRow);
@@ -136,7 +183,7 @@ public class SettingsPanel extends JPanel {
         titleRow.add(secTitle);
         titleRow.add(badge);
 
-        JLabel secSub = new JLabel("Защита аккаунта и медкарты одноразовыми кодами TOTP (Google Authenticator, Apple Пароли, Яндекс Ключ).");
+        JLabel secSub = new JLabel("<html>Защита аккаунта и медкарты одноразовыми кодами TOTP (Google Authenticator, Apple Пароли, Яндекс Ключ).</html>");
         secSub.setFont(DesktopTheme.font(12, Font.PLAIN));
         secSub.setForeground(DesktopTheme.textSecondary());
         secSub.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -177,6 +224,9 @@ public class SettingsPanel extends JPanel {
         profCard.setLayout(new BorderLayout(12, 0));
         profCard.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        JPanel profLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        profLeft.setOpaque(false);
+        profLeft.add(new AvatarCircle(user.fullName(), 44));
         JPanel pInfo = new JPanel();
         pInfo.setOpaque(false);
         pInfo.setLayout(new BoxLayout(pInfo, BoxLayout.Y_AXIS));
@@ -190,23 +240,24 @@ public class SettingsPanel extends JPanel {
         pInfo.add(pName);
         pInfo.add(Box.createVerticalStrut(3));
         pInfo.add(pSub);
+        profLeft.add(pInfo);
 
-        SanaButton logoutBtn = new SanaButton(DesktopI18n.t("logout"), ButtonVariant.DANGER, 10);
+        SanaButton logoutBtn = new SanaButton("↪  " + DesktopI18n.t("logout"), ButtonVariant.DANGER, 12);
         logoutBtn.addActionListener(e -> onLogout.run());
 
-        profCard.add(pInfo, BorderLayout.CENTER);
+        profCard.add(profLeft, BorderLayout.CENTER);
         profCard.add(logoutBtn, BorderLayout.EAST);
         content.add(profCard);
         content.add(Box.createVerticalStrut(14));
 
-        // 4. Quick Demo Role Switcher (for university defense)
+        // 4. Quick Demo Role Switcher
         RoundedCard demoCard = new RoundedCard(18);
         demoCard.setLayout(new BorderLayout(10, 8));
         demoCard.setAlignmentX(Component.LEFT_ALIGNMENT);
         JLabel dHdr = new JLabel("Быстрое переключение демо-ролей (RBAC)");
         dHdr.setFont(DesktopTheme.font(14, Font.BOLD));
         dHdr.setForeground(DesktopTheme.text());
-        JPanel dRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel dRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         dRow.setOpaque(false);
         addSwitchRoleBtn(dRow, "Пациент (Данияр)", "patient@sana.app", "Patient123!", user.email());
         addSwitchRoleBtn(dRow, "Врач (Др. Айгерим)", "doctor@sana.app", "Doctor123!", user.email());

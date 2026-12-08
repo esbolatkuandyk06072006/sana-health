@@ -27,7 +27,7 @@ public class HomePanel extends JPanel {
     private final Runnable onGoDoctors;
     private final Runnable onGoEmr;
     private final Consumer<DoctorDto> onBookDoctor;
-    private final JPanel content;
+    private final ScrollableWidthPanel content;
 
     public HomePanel(
         DesktopContext ctx,
@@ -45,10 +45,9 @@ public class HomePanel extends JPanel {
         setLayout(new BorderLayout());
         setBackground(DesktopTheme.bg());
 
-        content = new JPanel();
-        content.setOpaque(false);
+        content = new ScrollableWidthPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(18, 22, 110, 22));
+        content.setBorder(new EmptyBorder(26, 24, 140, 24));
 
         add(DesktopComponents.smoothScroll(content), BorderLayout.CENTER);
     }
@@ -231,7 +230,11 @@ public class HomePanel extends JPanel {
 
     private RoundedCard buildDoctorCard(DoctorDto doc) {
         RoundedCard card = new RoundedCard(18);
-        card.setLayout(new BorderLayout(0, 10));
+        card.setLayout(new BorderLayout(0, 12));
+
+        JPanel headRow = new JPanel(new BorderLayout(12, 0));
+        headRow.setOpaque(false);
+        headRow.add(new AvatarCircle(doc.fullName(), 46), BorderLayout.WEST);
 
         JPanel top = new JPanel();
         top.setOpaque(false);
@@ -240,20 +243,29 @@ public class HomePanel extends JPanel {
         name.setFont(DesktopTheme.font(15, Font.BOLD));
         name.setForeground(DesktopTheme.text());
         JLabel spec = new JLabel(doc.specialtyRu() + "  •  Каб. " + doc.roomNumber());
-        spec.setFont(DesktopTheme.font(13, Font.BOLD));
+        spec.setFont(DesktopTheme.font(12, Font.BOLD));
         spec.setForeground(DesktopTheme.accent());
-        JLabel meta = new JLabel("★ " + String.format("%.1f", doc.rating()) + "  •  " + doc.experienceYears() + " лет опыта  •  " + doc.consultationFee() + " ₸");
-        meta.setFont(DesktopTheme.font(12, Font.PLAIN));
-        meta.setForeground(DesktopTheme.textMuted());
+
+        JPanel pills = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        pills.setOpaque(false);
+        pills.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pills.add(new PillBadge("★ " + String.format("%.1f", doc.rating()), DesktopTheme.warnSoft(), DesktopTheme.warn()));
+        pills.add(new PillBadge(doc.experienceYears() + " лет", DesktopTheme.surfaceSubtle(), DesktopTheme.textMuted()));
+        pills.add(new PillBadge(doc.consultationFee() + " ₸", DesktopTheme.accentSoft(), DesktopTheme.accent()));
+
         top.add(name);
         top.add(Box.createVerticalStrut(2));
         top.add(spec);
-        top.add(Box.createVerticalStrut(4));
-        top.add(meta);
+        top.add(pills);
+        headRow.add(top, BorderLayout.CENTER);
 
-        JPanel bottom = new JPanel(new BorderLayout());
+        JPanel bottom = new JPanel(new BorderLayout(8, 0));
         bottom.setOpaque(false);
-        JLabel slot = new JLabel("Ближайший слот: " + doc.nextAvailableDate() + " • " + doc.nextAvailableTime());
+        bottom.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, DesktopTheme.border()),
+            new EmptyBorder(10, 0, 0, 0)
+        ));
+        JLabel slot = new JLabel("Слот: " + doc.nextAvailableDate() + " • " + doc.nextAvailableTime());
         slot.setFont(DesktopTheme.font(12, Font.BOLD));
         slot.setForeground(DesktopTheme.textSecondary());
 
@@ -264,7 +276,7 @@ public class HomePanel extends JPanel {
         bottom.add(slot, BorderLayout.CENTER);
         bottom.add(book, BorderLayout.EAST);
 
-        card.add(top, BorderLayout.CENTER);
+        card.add(headRow, BorderLayout.CENTER);
         card.add(bottom, BorderLayout.SOUTH);
         return card;
     }

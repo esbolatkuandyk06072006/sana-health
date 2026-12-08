@@ -16,17 +16,16 @@ import java.util.List;
 public class DoctorWorkspacePanel extends JPanel {
 
     private final DesktopContext ctx;
-    private final JPanel content;
+    private final ScrollableWidthPanel content;
 
     public DoctorWorkspacePanel(DesktopContext ctx) {
         this.ctx = ctx;
         setLayout(new BorderLayout());
         setBackground(DesktopTheme.bg());
 
-        content = new JPanel();
-        content.setOpaque(false);
+        content = new ScrollableWidthPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-        content.setBorder(new EmptyBorder(18, 22, 110, 22));
+        content.setBorder(new EmptyBorder(26, 24, 140, 24));
         add(DesktopComponents.smoothScroll(content), BorderLayout.CENTER);
     }
 

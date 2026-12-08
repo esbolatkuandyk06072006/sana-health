@@ -7,22 +7,23 @@ import com.sana.health.entity.Role;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Main native Java desktop application window (100% Java Swing + FlatLaf, zero browser, zero JS).
- * - Mandatory AuthPanel gate until user registers (with IIN) or logs in (with 2FA)
- * - Role-adaptive native desktop Sidebar (Patient / Doctor / Admin)
- * - Floating bottom-right talking BaymaxFloatingWidget in JLayeredPane.PALETTE_LAYER
+ * Main native Java desktop window (100% Java Swing + FlatLaf, zero browser, zero JS):
+ * - Custom JLayeredPane overriding doLayout() so windowed, half-screen, and fullscreen modes NEVER show a blank screen
+ * - Transparent click-through FestiveOverlay (top garland + soft falling snow)
+ * - Always-visible floating Santa-Baymax / Doctor-Baymax pinned to bottom-right (right: 24px, bottom: 24px)
+ * - Clean macOS sidebar with spacious brand header (no overlap!), mini Christmas tree, and refined logout button
  */
 public class SanaMainFrame extends JFrame {
 
     private final DesktopContext ctx;
     private final JLayeredPane layeredPane;
     private final JPanel rootHolder;
+    private final FestiveOverlay festiveOverlay;
+    private final BaymaxFloatingWidget baymaxOverlay;
 
     private String activeTab = "home";
     private CardLayout screenCards;
@@ -37,15 +38,13 @@ public class SanaMainFrame extends JFrame {
     private AdminPanel adminPanel;
     private SettingsPanel settingsPanel;
 
-    private BaymaxFloatingWidget baymaxOverlay;
-
     public SanaMainFrame(DesktopContext ctx) {
-        super("Sana — Умная клиника (Java Desktop)");
+        super("Sana — Умная клиника");
         this.ctx = ctx;
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1180, 780);
-        setMinimumSize(new Dimension(960, 660));
+        setSize(1180, 760);
+        setMinimumSize(new Dimension(900, 640));
         setLocationRelativeTo(null);
 
         Image appIcon = DesktopComponents.createSanaLogoImage(128);
@@ -57,54 +56,58 @@ public class SanaMainFrame extends JFrame {
         } catch (Exception ignored) {
         }
 
-        layeredPane = new JLayeredPane();
-        setContentPane(layeredPane);
-
         rootHolder = new JPanel(new BorderLayout());
-        layeredPane.add(rootHolder, JLayeredPane.DEFAULT_LAYER);
-
         baymaxOverlay = new BaymaxFloatingWidget(() -> switchTab("ai"));
-        baymaxOverlay.setVisible(false);
-        layeredPane.add(baymaxOverlay, JLayeredPane.PALETTE_LAYER);
+        festiveOverlay = new FestiveOverlay();
 
-        layeredPane.addComponentListener(new ComponentAdapter() {
+        // Overriding doLayout() guarantees exact bounds on initial open, resize, half-screen, and fullscreen!
+        layeredPane = new JLayeredPane() {
             @Override
-            public void componentResized(ComponentEvent e) {
-                layoutLayers();
-            }
-        });
+            public void doLayout() {
+                int w = getWidth();
+                int h = getHeight();
+                rootHolder.setBounds(0, 0, w, h);
+                festiveOverlay.setBounds(0, 0, w, h);
 
+                int bw = Math.min(440, Math.max(280, w - 40));
+                int bh = 160;
+                baymaxOverlay.setBounds(Math.max(12, w - bw - 24), Math.max(12, h - bh - 24), bw, bh);
+                baymaxOverlay.doLayout();
+            }
+        };
+        layeredPane.setOpaque(true);
+        layeredPane.setBackground(DesktopTheme.bg());
+
+        layeredPane.add(rootHolder, JLayeredPane.DEFAULT_LAYER);
+        layeredPane.add(baymaxOverlay, JLayeredPane.PALETTE_LAYER);
+        layeredPane.add(festiveOverlay, JLayeredPane.MODAL_LAYER);
+
+        setContentPane(layeredPane);
         rebuildUi();
     }
 
-    private void layoutLayers() {
-        int w = layeredPane.getWidth();
-        int h = layeredPane.getHeight();
-        rootHolder.setBounds(0, 0, w, h);
-
-        int bw = 405;
-        int bh = 148;
-        baymaxOverlay.setBounds(Math.max(0, w - bw - 18), Math.max(0, h - bh - 18), bw, bh);
-    }
-
     private void rebuildUi() {
+        layeredPane.setBackground(DesktopTheme.bg());
         rootHolder.removeAll();
         rootHolder.setBackground(DesktopTheme.bg());
+        festiveOverlay.setVisible(DesktopTheme.isFestive());
 
         UserDto user = ctx.getCurrentUser();
         if (user == null) {
-            baymaxOverlay.hideBubble();
-            baymaxOverlay.setVisible(false);
             AuthPanel authPanel = new AuthPanel(ctx, this::onUserAuthenticated, this::rebuildUi);
             rootHolder.add(authPanel, BorderLayout.CENTER);
+            baymaxOverlay.setVisible(true);
+            baymaxOverlay.speakForAuthScreen();
         } else {
             rootHolder.add(buildMainAppShell(user), BorderLayout.CENTER);
             switchTab(activeTab);
         }
 
+        layeredPane.doLayout();
         rootHolder.revalidate();
         rootHolder.repaint();
-        layoutLayers();
+        layeredPane.revalidate();
+        layeredPane.repaint();
     }
 
     private void onUserAuthenticated(UserDto user) {
@@ -119,35 +122,45 @@ public class SanaMainFrame extends JFrame {
         JPanel shell = new JPanel(new BorderLayout());
         shell.setBackground(DesktopTheme.bg());
 
-        // Left Native Desktop Sidebar
+        // Left Native Desktop Sidebar (244px, spacious header — zero overlap!)
         JPanel sidebar = new JPanel(new BorderLayout());
-        sidebar.setPreferredSize(new Dimension(236, 0));
+        sidebar.setPreferredSize(new Dimension(244, 0));
         sidebar.setBackground(DesktopTheme.surface());
         sidebar.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, DesktopTheme.border()));
 
-        // Brand Header inside Sidebar
-        JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 14));
+        // Spacious Brand Header using BorderLayout (never wraps or overlaps "Главная"!)
+        JPanel brand = new JPanel(new BorderLayout(12, 0));
         brand.setOpaque(false);
-        brand.setBorder(new EmptyBorder(4, 10, 10, 10));
-        brand.add(new JLabel(new ImageIcon(DesktopComponents.createSanaLogoImage(36))));
-        JPanel brandCol = new JPanel();
-        brandCol.setOpaque(false);
-        brandCol.setLayout(new BoxLayout(brandCol, BoxLayout.Y_AXIS));
+        brand.setPreferredSize(new Dimension(244, 84));
+        brand.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, DesktopTheme.border()),
+            new EmptyBorder(24, 16, 14, 14)
+        ));
+
+        JLabel logoLbl = new JLabel(new ImageIcon(DesktopComponents.createSanaLogoImage(38)));
+        JPanel brandTextCol = new JPanel();
+        brandTextCol.setOpaque(false);
+        brandTextCol.setLayout(new BoxLayout(brandTextCol, BoxLayout.Y_AXIS));
+
         JLabel bTitle = new JLabel("Sana");
         bTitle.setFont(DesktopTheme.font(19, Font.BOLD));
         bTitle.setForeground(DesktopTheme.text());
         JLabel bSub = new JLabel(DesktopI18n.t("brandSub"));
-        bSub.setFont(DesktopTheme.font(11, Font.PLAIN));
+        bSub.setFont(DesktopTheme.font(12, Font.PLAIN));
         bSub.setForeground(DesktopTheme.textMuted());
-        brandCol.add(bTitle);
-        brandCol.add(bSub);
-        brand.add(brandCol);
 
-        // Navigation Items
+        brandTextCol.add(bTitle);
+        brandTextCol.add(Box.createVerticalStrut(2));
+        brandTextCol.add(bSub);
+
+        brand.add(logoLbl, BorderLayout.WEST);
+        brand.add(brandTextCol, BorderLayout.CENTER);
+
+        // Navigation Buttons
         JPanel navList = new JPanel();
         navList.setOpaque(false);
         navList.setLayout(new BoxLayout(navList, BoxLayout.Y_AXIS));
-        navList.setBorder(new EmptyBorder(6, 12, 12, 12));
+        navList.setBorder(new EmptyBorder(14, 12, 12, 12));
         navButtons.clear();
 
         if (user.role() == Role.DOCTOR) {
@@ -168,37 +181,64 @@ public class SanaMainFrame extends JFrame {
             addNavItem(navList, "settings", "⚙  " + DesktopI18n.t("navSettings"));
         }
 
-        // Bottom User Chip inside Sidebar
-        JPanel userFooter = new JPanel();
-        userFooter.setOpaque(false);
-        userFooter.setLayout(new BoxLayout(userFooter, BoxLayout.Y_AXIS));
-        userFooter.setBorder(new EmptyBorder(12, 14, 16, 14));
+        // Bottom Area: Festive Mini Christmas Tree (when Festive ON) + User Profile + Refined Logout Button
+        JPanel bottomBox = new JPanel();
+        bottomBox.setOpaque(false);
+        bottomBox.setLayout(new BoxLayout(bottomBox, BoxLayout.Y_AXIS));
+        bottomBox.setBorder(new EmptyBorder(6, 14, 16, 14));
 
+        if (DesktopTheme.isFestive()) {
+            JPanel treeWrap = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 2));
+            treeWrap.setOpaque(false);
+            treeWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
+            treeWrap.add(new ChristmasTreeCanvas(84, 92));
+            bottomBox.add(treeWrap);
+            bottomBox.add(Box.createVerticalStrut(6));
+        }
+
+        JSeparator sep = new JSeparator();
+        sep.setForeground(DesktopTheme.border());
+        sep.setMaximumSize(new Dimension(216, 1));
+        sep.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bottomBox.add(sep);
+        bottomBox.add(Box.createVerticalStrut(12));
+
+        JPanel userRow = new JPanel(new BorderLayout(10, 0));
+        userRow.setOpaque(false);
+        userRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+        userRow.setMaximumSize(new Dimension(216, 40));
+        userRow.add(new AvatarCircle(user.fullName(), 34), BorderLayout.WEST);
+
+        JPanel uCol = new JPanel();
+        uCol.setOpaque(false);
+        uCol.setLayout(new BoxLayout(uCol, BoxLayout.Y_AXIS));
         JLabel uName = new JLabel(user.fullName());
         uName.setFont(DesktopTheme.font(13, Font.BOLD));
         uName.setForeground(DesktopTheme.text());
-        JLabel uRole = new JLabel(user.role() + " • " + user.email());
-        uRole.setFont(DesktopTheme.font(11, Font.PLAIN));
-        uRole.setForeground(DesktopTheme.textMuted());
+        JLabel uRole = new JLabel(user.role().name());
+        uRole.setFont(DesktopTheme.font(11, Font.BOLD));
+        uRole.setForeground(DesktopTheme.accent());
+        uCol.add(uName);
+        uCol.add(uRole);
+        userRow.add(uCol, BorderLayout.CENTER);
 
-        SanaButton logoutBtn = new SanaButton("Выйти из аккаунта", ButtonVariant.DANGER, 10);
+        SanaButton logoutBtn = new SanaButton("↪  " + DesktopI18n.t("logout"), ButtonVariant.DANGER, 12);
         logoutBtn.setFont(DesktopTheme.font(12, Font.BOLD));
+        logoutBtn.setBorder(new EmptyBorder(8, 12, 8, 12));
         logoutBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        logoutBtn.setMaximumSize(new Dimension(210, 34));
+        logoutBtn.setMaximumSize(new Dimension(216, 36));
         logoutBtn.addActionListener(e -> {
             ctx.setCurrentUser(null);
             rebuildUi();
         });
 
-        userFooter.add(uName);
-        userFooter.add(Box.createVerticalStrut(2));
-        userFooter.add(uRole);
-        userFooter.add(Box.createVerticalStrut(10));
-        userFooter.add(logoutBtn);
+        bottomBox.add(userRow);
+        bottomBox.add(Box.createVerticalStrut(10));
+        bottomBox.add(logoutBtn);
 
         sidebar.add(brand, BorderLayout.NORTH);
         sidebar.add(navList, BorderLayout.CENTER);
-        sidebar.add(userFooter, BorderLayout.SOUTH);
+        sidebar.add(bottomBox, BorderLayout.SOUTH);
 
         // Main Screen Deck
         screenCards = new CardLayout();
@@ -250,10 +290,11 @@ public class SanaMainFrame extends JFrame {
     }
 
     private void addNavItem(JPanel container, String id, String text) {
-        SanaButton btn = new SanaButton(text, ButtonVariant.GHOST, 12);
+        SanaButton btn = new SanaButton(text, ButtonVariant.NAV_IDLE, 12);
         btn.setHorizontalAlignment(SwingConstants.LEFT);
         btn.setFont(DesktopTheme.font(13, Font.BOLD));
-        btn.setMaximumSize(new Dimension(212, 42));
+        btn.setBorder(new EmptyBorder(10, 14, 10, 14));
+        btn.setMaximumSize(new Dimension(220, 42));
         btn.setAlignmentX(Component.LEFT_ALIGNMENT);
         btn.addActionListener(e -> switchTab(id));
         navButtons.put(id, btn);
@@ -265,7 +306,7 @@ public class SanaMainFrame extends JFrame {
         this.activeTab = tabId;
         for (Map.Entry<String, SanaButton> entry : navButtons.entrySet()) {
             boolean isActive = entry.getKey().equals(tabId);
-            entry.getValue().setVariant(isActive ? ButtonVariant.PRIMARY : ButtonVariant.GHOST);
+            entry.getValue().setVariant(isActive ? ButtonVariant.NAV_ACTIVE : ButtonVariant.NAV_IDLE);
         }
 
         switch (tabId) {
@@ -280,7 +321,6 @@ public class SanaMainFrame extends JFrame {
 
         screenCards.show(screenDeck, tabId);
 
-        // Hide floating corner Baymax when already on Baymax AI tab
         if ("ai".equals(tabId)) {
             baymaxOverlay.hideBubble();
             baymaxOverlay.setVisible(false);
@@ -288,6 +328,7 @@ public class SanaMainFrame extends JFrame {
             baymaxOverlay.setVisible(true);
             baymaxOverlay.speakForSection(tabId);
         }
-        layoutLayers();
+        layeredPane.doLayout();
+        layeredPane.repaint();
     }
 }

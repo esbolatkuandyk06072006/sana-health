@@ -7,12 +7,15 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
 /**
- * Floating bottom-right Baymax mascot with typewriter speech bubble and animated talking mouth.
- * Lives in JLayeredPane.PALETTE_LAYER so it never overlaps navigation or blocks main content.
+ * Floating bottom-right Baymax overlay with typewriter speech bubble and animated talking mouth.
+ * Uses explicit doLayout() coordinates so BOTH Santa-Baymax (100x108) AND his speech bubble
+ * are mathematically guaranteed to be 100% visible and never wrap or collapse to 0x0.
+ * Overrides contains() so empty transparent pixels pass mouse clicks straight through.
  */
 public class BaymaxFloatingWidget extends JPanel {
 
     private final BaymaxCanvas baymaxCanvas;
+    private final SanaButton helpBtn;
     private final RoundedCard speechBubble;
     private final JTextArea speechText;
     private final SanaButton ctaBtn;
@@ -20,30 +23,40 @@ public class BaymaxFloatingWidget extends JPanel {
     private Timer typeTimer;
     private Timer autoHideTimer;
     private String lastMessage = "";
+    private boolean showCta = true;
 
     public BaymaxFloatingWidget(Runnable onOpenBaymaxAi) {
         setOpaque(false);
-        setLayout(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        setLayout(null);
+        setPreferredSize(new Dimension(436, 160));
 
-        baymaxCanvas = new BaymaxCanvas(80, 84);
+        // 1. Santa-Baymax / Doctor-Baymax animated character
+        baymaxCanvas = new BaymaxCanvas(104, 112);
         baymaxCanvas.setOnClick(() -> {
-            hideBubble();
-            onOpenBaymaxAi.run();
+            if (showCta && onOpenBaymaxAi != null) {
+                hideBubble();
+                onOpenBaymaxAi.run();
+            } else {
+                speak(lastMessage);
+            }
         });
 
-        // Speech Bubble
+        // 2. Small '?' helper button to reopen tip anytime
+        helpBtn = new SanaButton("?", ButtonVariant.SECONDARY, 999);
+        helpBtn.setFont(DesktopTheme.font(11, Font.BOLD));
+        helpBtn.setBorder(new EmptyBorder(0, 0, 0, 0));
+        helpBtn.setToolTipText("Показать подсказку Бэймакса");
+        helpBtn.addActionListener(e -> toggleBubble());
+
+        // 3. Contextual cartoon Speech Bubble
         speechBubble = new RoundedCard(18) {
             @Override
             protected void paintComponent(Graphics g) {
-                setColors();
+                withColors(DesktopTheme.surface(), new Color(13, 148, 136, 115));
                 super.paintComponent(g);
             }
-            private void setColors() {
-                withColors(DesktopTheme.surface(), new Color(13, 148, 136, 95));
-            }
         };
-        speechBubble.setLayout(new BorderLayout(0, 8));
-        speechBubble.setPreferredSize(new Dimension(285, 134));
+        speechBubble.setLayout(new BorderLayout(0, 6));
         speechBubble.setBorder(new EmptyBorder(10, 14, 10, 12));
 
         JPanel bubbleTop = new JPanel(new BorderLayout());
@@ -69,7 +82,7 @@ public class BaymaxFloatingWidget extends JPanel {
 
         ctaBtn = new SanaButton(DesktopI18n.t("baymaxOpen") + " →", ButtonVariant.PRIMARY, 10);
         ctaBtn.setFont(DesktopTheme.font(11, Font.BOLD));
-        ctaBtn.setBorder(new EmptyBorder(5, 10, 5, 10));
+        ctaBtn.setBorder(new EmptyBorder(5, 11, 5, 11));
         ctaBtn.addActionListener(e -> {
             hideBubble();
             baymaxCanvas.triggerCelebration(onOpenBaymaxAi);
@@ -83,43 +96,55 @@ public class BaymaxFloatingWidget extends JPanel {
         speechBubble.add(speechText, BorderLayout.CENTER);
         speechBubble.add(bubbleBottom, BorderLayout.SOUTH);
 
-        // Help '?' button + Baymax Character
-        JPanel mascotBox = new JPanel(new BorderLayout(2, 0));
-        mascotBox.setOpaque(false);
-
-        SanaButton helpBtn = new SanaButton("?", ButtonVariant.SECONDARY, 999);
-        helpBtn.setFont(DesktopTheme.font(11, Font.BOLD));
-        helpBtn.setBorder(new EmptyBorder(3, 7, 3, 7));
-        helpBtn.setToolTipText("Показать подсказку Бэймакса");
-        helpBtn.addActionListener(e -> {
-            if (speechBubble.isVisible()) {
-                hideBubble();
-            } else {
-                speak(lastMessage);
-            }
-        });
-
-        JPanel helpWrap = new JPanel(new BorderLayout());
-        helpWrap.setOpaque(false);
-        helpWrap.add(helpBtn, BorderLayout.SOUTH);
-
-        mascotBox.add(helpWrap, BorderLayout.WEST);
-        mascotBox.add(baymaxCanvas, BorderLayout.CENTER);
-
         add(speechBubble);
-        add(mascotBox);
+        add(helpBtn);
+        add(baymaxCanvas);
+    }
+
+    @Override
+    public void doLayout() {
+        int w = getWidth();
+        int h = getHeight();
+
+        int bw = 104;
+        int bh = 112;
+        baymaxCanvas.setBounds(w - bw, h - bh, bw, bh);
+        helpBtn.setBounds(w - bw - 22, h - 30, 24, 24);
+
+        int bubbleW = Math.max(180, w - bw - 34);
+        int bubbleH = Math.min(144, h - 10);
+        speechBubble.setBounds(0, h - bubbleH - 8, bubbleW, bubbleH);
+        speechBubble.doLayout();
+        speechBubble.validate();
+    }
+
+    @Override
+    public boolean contains(int x, int y) {
+        if (baymaxCanvas.isVisible() && baymaxCanvas.getBounds().contains(x, y)) return true;
+        if (helpBtn.isVisible() && helpBtn.getBounds().contains(x, y)) return true;
+        if (speechBubble.isVisible() && speechBubble.getBounds().contains(x, y)) return true;
+        return false;
+    }
+
+    public void speakForAuthScreen() {
+        this.showCta = false;
+        ctaBtn.setVisible(false);
+        String key = DesktopTheme.isFestive() ? "baymaxAuthFestive" : "baymaxAuthNormal";
+        speak(DesktopI18n.t(key));
     }
 
     public void speakForSection(String tabId) {
+        this.showCta = true;
+        ctaBtn.setVisible(true);
+        ctaBtn.setText(DesktopI18n.t("baymaxOpen") + " →");
         String key = switch (tabId) {
             case "doctors" -> "baymaxDoctors";
             case "emr" -> "baymaxEmr";
             case "settings" -> "baymaxSettings";
             case "reception" -> "baymaxDoctor";
             case "admin" -> "baymaxAdmin";
-            default -> "baymaxHome";
+            default -> DesktopTheme.isFestive() ? "baymaxHomeFestive" : "baymaxHome";
         };
-        ctaBtn.setText(DesktopI18n.t("baymaxOpen") + " →");
         speak(DesktopI18n.t(key));
     }
 
@@ -132,6 +157,7 @@ public class BaymaxFloatingWidget extends JPanel {
         speechText.setText("");
         speechBubble.setVisible(true);
         baymaxCanvas.setTalking(true);
+        doLayout();
         revalidate();
         repaint();
 
@@ -150,6 +176,11 @@ public class BaymaxFloatingWidget extends JPanel {
         typeTimer.start();
     }
 
+    public void toggleBubble() {
+        if (speechBubble.isVisible()) hideBubble();
+        else speak(lastMessage);
+    }
+
     public void hideBubble() {
         stopTimers();
         baymaxCanvas.setTalking(false);
@@ -159,7 +190,7 @@ public class BaymaxFloatingWidget extends JPanel {
     }
 
     private void scheduleAutoHide() {
-        autoHideTimer = new Timer(6000, e -> {
+        autoHideTimer = new Timer(6500, e -> {
             autoHideTimer.stop();
             speechBubble.setVisible(false);
             revalidate();

@@ -18,8 +18,11 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * Mandatory Pure Java Auth Screen (Registration with Kazakhstan 12-digit IIN auto-parser + EMR Step 2,
- * Login with 2FA TOTP / Backup Code verification, Quick Demo Login strip, and public QR Verify dialog).
+ * Strictly Centered, Scrollable Pure Java Auth Screen:
+ * - Always centered horizontally & vertically in both half-screen and fullscreen modes
+ * - Modern macOS SegmentedControl ("Регистрация" / "Вход")
+ * - 2-Step RK IIN Registration with live birthDate & gender parsing + Auto-EMR
+ * - Login with 2FA TOTP 6-cell OTP & Backup Code support + Quick Demo Login strip
  */
 public class AuthPanel extends JPanel {
 
@@ -36,24 +39,40 @@ public class AuthPanel extends JPanel {
     private LocalDate parsedBirthDate = null;
     private String parsedGender = null;
     private String pendingTempToken = null;
-    private String pendingEmail = null;
+
+    private CardLayout modeCards;
+    private JPanel modeDeck;
+    private SegmentedControl segmentedTabs;
+
+    private CardLayout loginCards;
+    private JPanel loginDeck;
+    private JLabel twoFaEmailLbl;
+    private JLabel twoFaErrLbl;
+    private OtpCodePanel loginOtpPanel;
 
     public AuthPanel(DesktopContext ctx, Consumer<UserDto> onAuthenticated, Runnable onThemeOrLangChanged) {
         this.ctx = ctx;
         this.onAuthenticated = onAuthenticated;
         this.onThemeOrLangChanged = onThemeOrLangChanged;
 
-        setLayout(new GridBagLayout());
+        setLayout(new BorderLayout());
         setBackground(DesktopTheme.bg());
 
-        JPanel wrapper = new JPanel();
-        wrapper.setOpaque(false);
-        wrapper.setLayout(new BoxLayout(wrapper, BoxLayout.Y_AXIS));
-        wrapper.setPreferredSize(new Dimension(540, 680));
+        // ScrollableWidthPanel + GridBagLayout ensures strict horizontal & vertical centering on any window size!
+        ScrollableWidthPanel scrollBody = new ScrollableWidthPanel(new GridBagLayout());
+        scrollBody.setBackground(DesktopTheme.bg());
+        scrollBody.setBorder(new EmptyBorder(32, 24, 140, 24));
 
-        // Top Bar: Brand + Theme & Language Toggle
-        JPanel topBar = new JPanel(new BorderLayout());
+        JPanel centerCol = new JPanel();
+        centerCol.setOpaque(false);
+        centerCol.setLayout(new BoxLayout(centerCol, BoxLayout.Y_AXIS));
+        centerCol.setPreferredSize(new Dimension(530, 690));
+        centerCol.setMaximumSize(new Dimension(540, Integer.MAX_VALUE));
+
+        // 1. Top Brand Bar + Language & Theme Controls
+        JPanel topBar = new JPanel(new BorderLayout(10, 0));
         topBar.setOpaque(false);
+        topBar.setAlignmentX(Component.CENTER_ALIGNMENT);
         topBar.setMaximumSize(new Dimension(540, 48));
 
         JPanel brandBox = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
@@ -65,14 +84,14 @@ public class AuthPanel extends JPanel {
         JLabel brandName = new JLabel("Sana");
         brandName.setFont(DesktopTheme.font(20, Font.BOLD));
         brandName.setForeground(DesktopTheme.text());
-        JLabel brandSub = new JLabel(DesktopI18n.t("brandSub"));
+        JLabel brandSub = new JLabel(DesktopI18n.t("brandSub") + (DesktopTheme.isFestive() ? " 🎄" : ""));
         brandSub.setFont(DesktopTheme.font(11, Font.PLAIN));
         brandSub.setForeground(DesktopTheme.textMuted());
         brandTxt.add(brandName);
         brandTxt.add(brandSub);
         brandBox.add(brandTxt);
 
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 4));
         controls.setOpaque(false);
         for (String code : new String[]{"ru", "kk", "en"}) {
             String lbl = code.equals("kk") ? "ҚАЗ" : code.toUpperCase();
@@ -85,9 +104,10 @@ public class AuthPanel extends JPanel {
             });
             controls.add(langBtn);
         }
-        SanaButton themeBtn = new SanaButton(DesktopTheme.isDark() ? "☀ Светлая" : "☾ Тёмная", ButtonVariant.SECONDARY, 10);
-        themeBtn.setFont(DesktopTheme.font(11, Font.BOLD));
+        SanaButton themeBtn = new SanaButton(DesktopTheme.isDark() ? "☀" : "☾", ButtonVariant.SECONDARY, 10);
+        themeBtn.setFont(DesktopTheme.font(12, Font.BOLD));
         themeBtn.setBorder(new EmptyBorder(5, 10, 5, 10));
+        themeBtn.setToolTipText("Переключить светлую/тёмную тему");
         themeBtn.addActionListener(e -> {
             DesktopTheme.apply(!DesktopTheme.isDark());
             onThemeOrLangChanged.run();
@@ -97,58 +117,93 @@ public class AuthPanel extends JPanel {
         topBar.add(brandBox, BorderLayout.WEST);
         topBar.add(controls, BorderLayout.EAST);
 
-        // Main Auth Card with Registration (default) & Login Tabs
+        // 2. Main Elevated Auth Card (max width 540px, centered!)
         RoundedCard card = new RoundedCard(22);
-        card.setLayout(new BorderLayout(0, 12));
-        card.setMaximumSize(new Dimension(540, 550));
+        card.setLayout(new BorderLayout(0, 14));
+        card.setBorder(new EmptyBorder(20, 22, 20, 22));
+        card.setAlignmentX(Component.CENTER_ALIGNMENT);
+        card.setMaximumSize(new Dimension(540, 570));
 
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.setFont(DesktopTheme.font(13, Font.BOLD));
-        tabs.addTab("  " + DesktopI18n.t("registerTab") + "  ", buildRegistrationWizard());
-        tabs.addTab("  " + DesktopI18n.t("loginTab") + "  ", buildLoginWith2Fa(tabs));
-        card.add(tabs, BorderLayout.CENTER);
+        // Top Segmented Switcher + optional subtle holiday pill
+        JPanel cardHeader = new JPanel();
+        cardHeader.setOpaque(false);
+        cardHeader.setLayout(new BoxLayout(cardHeader, BoxLayout.Y_AXIS));
 
-        // Bottom Quick Demo Login Bar + Public QR Verification
+        if (DesktopTheme.isFestive()) {
+            JPanel festiveRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+            festiveRow.setOpaque(false);
+            festiveRow.setAlignmentX(Component.CENTER_ALIGNMENT);
+            festiveRow.add(new PillBadge("🎄 С наступающим Новым годом! Добро пожаловать в Sana", DesktopTheme.accentSoft(), DesktopTheme.accent()));
+            cardHeader.add(festiveRow);
+            cardHeader.add(Box.createVerticalStrut(10));
+        }
+
+        modeCards = new CardLayout();
+        modeDeck = new JPanel(modeCards);
+        modeDeck.setOpaque(false);
+
+        segmentedTabs = new SegmentedControl(
+            new String[]{DesktopI18n.t("registerTab"), DesktopI18n.t("loginTab")},
+            idx -> modeCards.show(modeDeck, idx == 0 ? "register" : "login")
+        );
+        segmentedTabs.setMaximumSize(new Dimension(500, 44));
+        cardHeader.add(segmentedTabs);
+
+        modeDeck.add(buildRegistrationWizard(), "register");
+        modeDeck.add(buildLoginWith2Fa(), "login");
+
+        card.add(cardHeader, BorderLayout.NORTH);
+        card.add(modeDeck, BorderLayout.CENTER);
+
+        // 3. Compact Quick Demo Login Strip + Public QR Verification
         RoundedCard demoBar = new RoundedCard(16);
         demoBar.setLayout(new BorderLayout(8, 0));
         demoBar.setBorder(new EmptyBorder(10, 14, 10, 14));
-        demoBar.setMaximumSize(new Dimension(540, 54));
+        demoBar.setAlignmentX(Component.CENTER_ALIGNMENT);
+        demoBar.setMaximumSize(new Dimension(540, 56));
 
-        JLabel demoLbl = new JLabel("Демо-вход:");
+        JLabel demoLbl = new JLabel("✨ Демо-вход:");
         demoLbl.setFont(DesktopTheme.font(12, Font.BOLD));
         demoLbl.setForeground(DesktopTheme.textMuted());
 
         JPanel demoBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         demoBtns.setOpaque(false);
-        addDemoBtn(demoBtns, "Пациент", "patient@sana.app", "Patient123!", tabs);
-        addDemoBtn(demoBtns, "Врач", "doctor@sana.app", "Doctor123!", tabs);
-        addDemoBtn(demoBtns, "Админ", "admin@sana.app", "Admin123!", tabs);
+        addDemoBtn(demoBtns, "Пациент", "patient@sana.app", "Patient123!");
+        addDemoBtn(demoBtns, "Врач", "doctor@sana.app", "Doctor123!");
+        addDemoBtn(demoBtns, "Админ", "admin@sana.app", "Admin123!");
 
         SanaButton qrVerifyBtn = new SanaButton("QR-проверка", ButtonVariant.GHOST, 10);
         qrVerifyBtn.setFont(DesktopTheme.font(12, Font.BOLD));
-        qrVerifyBtn.setBorder(new EmptyBorder(6, 8, 6, 8));
+        qrVerifyBtn.setBorder(new EmptyBorder(6, 9, 6, 9));
         qrVerifyBtn.addActionListener(e -> showPublicQrVerifyDialog());
         demoBtns.add(qrVerifyBtn);
 
         demoBar.add(demoLbl, BorderLayout.WEST);
         demoBar.add(demoBtns, BorderLayout.EAST);
 
-        wrapper.add(topBar);
-        wrapper.add(Box.createVerticalStrut(12));
-        wrapper.add(card);
-        wrapper.add(Box.createVerticalStrut(12));
-        wrapper.add(demoBar);
+        centerCol.add(topBar);
+        centerCol.add(Box.createVerticalStrut(14));
+        centerCol.add(card);
+        centerCol.add(Box.createVerticalStrut(12));
+        centerCol.add(demoBar);
 
-        add(wrapper);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.weightx = 1.0;
+        gbc.weighty = 1.0;
+        gbc.anchor = GridBagConstraints.CENTER;
+        scrollBody.add(centerCol, gbc);
+
+        add(DesktopComponents.smoothScroll(scrollBody), BorderLayout.CENTER);
     }
 
     private JPanel buildRegistrationWizard() {
         CardLayout wizardCards = new CardLayout();
         JPanel wizard = new JPanel(wizardCards);
         wizard.setOpaque(false);
-        wizard.setBorder(new EmptyBorder(10, 4, 4, 4));
 
-        // ===== STEP 1: IIN + Personal Details =====
+        // ===== STEP 1: RK IIN + Personal details =====
         JPanel step1 = new JPanel();
         step1.setOpaque(false);
         step1.setLayout(new BoxLayout(step1, BoxLayout.Y_AXIS));
@@ -191,11 +246,12 @@ public class AuthPanel extends JPanel {
         });
 
         JTextField fullNameField = styledField("Алихан Нурланов");
-        JTextField phoneField = styledField("+7 (707) 555-44-33");
+        JTextField phoneField = styledField("+7 (7__) ___-__-__");
         JTextField emailField = styledField("patient.new@sana.app");
         JPasswordField passField = new JPasswordField();
-        passField.setMaximumSize(new Dimension(500, 38));
-        passField.setPreferredSize(new Dimension(460, 38));
+        passField.putClientProperty("JTextField.placeholderText", "Минимум 6 символов");
+        passField.setMaximumSize(new Dimension(500, 40));
+        passField.setPreferredSize(new Dimension(460, 40));
         passField.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JLabel err1 = new JLabel(" ");
@@ -203,9 +259,9 @@ public class AuthPanel extends JPanel {
         err1.setForeground(DesktopTheme.danger());
         err1.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        SanaButton nextBtn = new SanaButton("Далее — Медкарта →", ButtonVariant.PRIMARY);
+        SanaButton nextBtn = new SanaButton("Далее — Медкарта →", ButtonVariant.PRIMARY, 12);
         nextBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        nextBtn.setMaximumSize(new Dimension(500, 42));
+        nextBtn.setMaximumSize(new Dimension(500, 44));
         nextBtn.addActionListener(e -> {
             String digits = iinField.getText().replaceAll("\\D", "");
             if (digits.length() != 12 || parsedBirthDate == null) {
@@ -213,7 +269,7 @@ public class AuthPanel extends JPanel {
                 return;
             }
             if (fullNameField.getText().trim().length() < 2) {
-                err1.setText("Введите ФИО.");
+                err1.setText("Введите ваше ФИО.");
                 return;
             }
             if (!emailField.getText().contains("@")) {
@@ -232,22 +288,22 @@ public class AuthPanel extends JPanel {
         step1.add(Box.createVerticalStrut(10));
         step1.add(fieldLabel(DesktopI18n.t("iinLabel")));
         step1.add(iinField);
-        step1.add(Box.createVerticalStrut(5));
+        step1.add(Box.createVerticalStrut(6));
         step1.add(iinBadge);
-        step1.add(Box.createVerticalStrut(8));
+        step1.add(Box.createVerticalStrut(10));
         step1.add(fieldLabel("ФИО"));
         step1.add(fullNameField);
-        step1.add(Box.createVerticalStrut(8));
+        step1.add(Box.createVerticalStrut(10));
 
         JPanel phoneEmailRow = new JPanel(new GridLayout(1, 2, 10, 0));
         phoneEmailRow.setOpaque(false);
         phoneEmailRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        phoneEmailRow.setMaximumSize(new Dimension(500, 62));
+        phoneEmailRow.setMaximumSize(new Dimension(500, 64));
 
         JPanel pCol = new JPanel();
         pCol.setOpaque(false);
         pCol.setLayout(new BoxLayout(pCol, BoxLayout.Y_AXIS));
-        pCol.add(fieldLabel("Телефон (+7 7XX...)"));
+        pCol.add(fieldLabel("Телефон"));
         pCol.add(phoneField);
 
         JPanel eCol = new JPanel();
@@ -259,15 +315,15 @@ public class AuthPanel extends JPanel {
         phoneEmailRow.add(pCol);
         phoneEmailRow.add(eCol);
         step1.add(phoneEmailRow);
-        step1.add(Box.createVerticalStrut(8));
-        step1.add(fieldLabel("Пароль (минимум 6 символов)"));
+        step1.add(Box.createVerticalStrut(10));
+        step1.add(fieldLabel("Пароль"));
         step1.add(passField);
-        step1.add(Box.createVerticalStrut(6));
+        step1.add(Box.createVerticalStrut(8));
         step1.add(err1);
         step1.add(Box.createVerticalGlue());
         step1.add(nextBtn);
 
-        // ===== STEP 2: Medical Card (Blood Type + Allergies + Consent) =====
+        // ===== STEP 2: Medical Card (EMR) =====
         JPanel step2 = new JPanel();
         step2.setOpaque(false);
         step2.setLayout(new BoxLayout(step2, BoxLayout.Y_AXIS));
@@ -277,15 +333,14 @@ public class AuthPanel extends JPanel {
         step2Header.setForeground(DesktopTheme.accent());
         step2Header.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        // Blood type buttons
         JPanel bloodWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
         bloodWrap.setOpaque(false);
         bloodWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
         bloodWrap.setMaximumSize(new Dimension(500, 74));
         List<SanaButton> bloodBtns = new ArrayList<>();
         for (String bt : BLOOD_TYPES) {
-            SanaButton b = new SanaButton(bt, bt.equals(selectedBloodType) ? ButtonVariant.PRIMARY : ButtonVariant.SECONDARY, 10);
-            b.setBorder(new EmptyBorder(6, 11, 6, 11));
+            SanaButton b = new SanaButton(bt, bt.equals(selectedBloodType) ? ButtonVariant.PRIMARY : ButtonVariant.SECONDARY, 999);
+            b.setBorder(new EmptyBorder(6, 12, 6, 12));
             b.setFont(DesktopTheme.font(12, Font.BOLD));
             b.addActionListener(e -> {
                 selectedBloodType = bt;
@@ -297,7 +352,6 @@ public class AuthPanel extends JPanel {
             bloodWrap.add(b);
         }
 
-        // Allergy tags
         JPanel allergyWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
         allergyWrap.setOpaque(false);
         allergyWrap.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -309,8 +363,8 @@ public class AuthPanel extends JPanel {
             allTags.addAll(selectedAllergies);
             for (String tag : allTags) {
                 boolean active = selectedAllergies.contains(tag);
-                SanaButton tb = new SanaButton(tag, active ? ButtonVariant.PRIMARY : ButtonVariant.SECONDARY, 10);
-                tb.setBorder(new EmptyBorder(5, 10, 5, 10));
+                SanaButton tb = new SanaButton(tag, active ? ButtonVariant.PRIMARY : ButtonVariant.SECONDARY, 999);
+                tb.setBorder(new EmptyBorder(5, 11, 5, 11));
                 tb.setFont(DesktopTheme.font(12, Font.BOLD));
                 tb.addActionListener(e -> {
                     if ("Нет аллергий".equals(tag)) {
@@ -318,12 +372,8 @@ public class AuthPanel extends JPanel {
                         selectedAllergies.add("Нет аллергий");
                     } else {
                         selectedAllergies.remove("Нет аллергий");
-                        if (!selectedAllergies.remove(tag)) {
-                            selectedAllergies.add(tag);
-                        }
-                        if (selectedAllergies.isEmpty()) {
-                            selectedAllergies.add("Нет аллергий");
-                        }
+                        if (!selectedAllergies.remove(tag)) selectedAllergies.add(tag);
+                        if (selectedAllergies.isEmpty()) selectedAllergies.add("Нет аллергий");
                     }
                     refreshAllergies[0].run();
                 });
@@ -337,7 +387,7 @@ public class AuthPanel extends JPanel {
         JPanel customAllergyRow = new JPanel(new BorderLayout(8, 0));
         customAllergyRow.setOpaque(false);
         customAllergyRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-        customAllergyRow.setMaximumSize(new Dimension(500, 36));
+        customAllergyRow.setMaximumSize(new Dimension(500, 38));
         JTextField customAllergyField = styledField("Добавить свою аллергию...");
         SanaButton addAllergyBtn = new SanaButton("+ Добавить", ButtonVariant.SECONDARY, 10);
         addAllergyBtn.addActionListener(e -> {
@@ -369,12 +419,12 @@ public class AuthPanel extends JPanel {
         JPanel step2Btns = new JPanel(new BorderLayout(10, 0));
         step2Btns.setOpaque(false);
         step2Btns.setAlignmentX(Component.LEFT_ALIGNMENT);
-        step2Btns.setMaximumSize(new Dimension(500, 42));
+        step2Btns.setMaximumSize(new Dimension(500, 44));
 
-        SanaButton backStepBtn = new SanaButton("← Назад", ButtonVariant.SECONDARY);
+        SanaButton backStepBtn = new SanaButton("← Назад", ButtonVariant.SECONDARY, 12);
         backStepBtn.addActionListener(e -> wizardCards.show(wizard, "step1"));
 
-        SanaButton finishBtn = new SanaButton("Создать аккаунт и войти", ButtonVariant.PRIMARY);
+        SanaButton finishBtn = new SanaButton("Создать аккаунт и войти", ButtonVariant.PRIMARY, 12);
         finishBtn.addActionListener(e -> {
             if (!consentBox.isSelected()) {
                 err2.setText("Отметьте согласие на обработку медицинских данных.");
@@ -430,27 +480,20 @@ public class AuthPanel extends JPanel {
         return wizard;
     }
 
-    private CardLayout loginCards;
-    private JPanel loginDeck;
-    private JLabel twoFaEmailLbl;
-    private JLabel twoFaErrLbl;
-    private OtpCodePanel loginOtpPanel;
-
-    private JPanel buildLoginWith2Fa(JTabbedPane parentTabs) {
+    private JPanel buildLoginWith2Fa() {
         loginCards = new CardLayout();
         loginDeck = new JPanel(loginCards);
         loginDeck.setOpaque(false);
-        loginDeck.setBorder(new EmptyBorder(16, 4, 4, 4));
 
-        // Login form
         JPanel form = new JPanel();
         form.setOpaque(false);
         form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
 
         JTextField emailField = styledField("patient@sana.app");
         JPasswordField passField = new JPasswordField();
-        passField.setMaximumSize(new Dimension(500, 38));
-        passField.setPreferredSize(new Dimension(460, 38));
+        passField.putClientProperty("JTextField.placeholderText", "Введите пароль");
+        passField.setMaximumSize(new Dimension(500, 40));
+        passField.setPreferredSize(new Dimension(460, 40));
         passField.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JLabel loginErr = new JLabel(" ");
@@ -458,14 +501,15 @@ public class AuthPanel extends JPanel {
         loginErr.setForeground(DesktopTheme.danger());
         loginErr.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        SanaButton loginBtn = new SanaButton("Войти в Sana", ButtonVariant.PRIMARY);
+        SanaButton loginBtn = new SanaButton("Войти в Sana →", ButtonVariant.PRIMARY, 12);
         loginBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        loginBtn.setMaximumSize(new Dimension(500, 42));
-        loginBtn.addActionListener(e -> performLogin(emailField.getText().trim(), new String(passField.getPassword()), loginErr, parentTabs));
+        loginBtn.setMaximumSize(new Dimension(500, 44));
+        loginBtn.addActionListener(e -> performLogin(emailField.getText().trim(), new String(passField.getPassword()), loginErr));
 
+        form.add(Box.createVerticalStrut(10));
         form.add(fieldLabel("Email"));
         form.add(emailField);
-        form.add(Box.createVerticalStrut(12));
+        form.add(Box.createVerticalStrut(14));
         form.add(fieldLabel("Пароль"));
         form.add(passField);
         form.add(Box.createVerticalStrut(10));
@@ -490,7 +534,7 @@ public class AuthPanel extends JPanel {
         twoFaEmailLbl.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JTabbedPane codeModeTabs = new JTabbedPane();
-        loginOtpPanel = new OtpCodePanel(code -> submit2FaCode(code));
+        loginOtpPanel = new OtpCodePanel(this::submit2FaCode);
         JPanel otpWrap = new JPanel(new GridBagLayout());
         otpWrap.setOpaque(false);
         otpWrap.add(loginOtpPanel);
@@ -545,16 +589,16 @@ public class AuthPanel extends JPanel {
         return loginDeck;
     }
 
-    private void performLogin(String email, String password, JLabel errLbl, JTabbedPane parentTabs) {
+    private void performLogin(String email, String password, JLabel errLbl) {
         try {
             AuthResponse res = ctx.authService.login(new LoginRequest(email, password));
             if (res.requiresTwoFactor() && res.tempToken() != null) {
                 pendingTempToken = res.tempToken();
-                pendingEmail = email;
                 twoFaEmailLbl.setText(email);
                 twoFaErrLbl.setText(" ");
                 loginOtpPanel.clear();
-                parentTabs.setSelectedIndex(1);
+                segmentedTabs.setSelectedIndex(1);
+                modeCards.show(modeDeck, "login");
                 loginCards.show(loginDeck, "2fa");
                 loginOtpPanel.focusFirst();
                 return;
@@ -577,11 +621,11 @@ public class AuthPanel extends JPanel {
         }
     }
 
-    private void addDemoBtn(JPanel container, String label, String email, String pass, JTabbedPane parentTabs) {
+    private void addDemoBtn(JPanel container, String label, String email, String pass) {
         SanaButton btn = new SanaButton(label, ButtonVariant.SECONDARY, 10);
         btn.setFont(DesktopTheme.font(12, Font.BOLD));
         btn.setBorder(new EmptyBorder(6, 11, 6, 11));
-        btn.addActionListener(e -> performLogin(email, pass, null, parentTabs));
+        btn.addActionListener(e -> performLogin(email, pass, null));
         container.add(btn);
     }
 
@@ -613,8 +657,8 @@ public class AuthPanel extends JPanel {
     private JTextField styledField(String placeholder) {
         JTextField tf = new JTextField();
         tf.putClientProperty("JTextField.placeholderText", placeholder);
-        tf.setMaximumSize(new Dimension(500, 38));
-        tf.setPreferredSize(new Dimension(460, 38));
+        tf.setMaximumSize(new Dimension(500, 40));
+        tf.setPreferredSize(new Dimension(460, 40));
         tf.setAlignmentX(Component.LEFT_ALIGNMENT);
         return tf;
     }

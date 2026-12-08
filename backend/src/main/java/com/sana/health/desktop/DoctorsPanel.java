@@ -38,7 +38,7 @@ public class DoctorsPanel extends JPanel {
 
         setLayout(new BorderLayout(0, 12));
         setBackground(DesktopTheme.bg());
-        setBorder(new EmptyBorder(18, 22, 18, 22));
+        setBorder(new EmptyBorder(26, 24, 14, 24));
 
         // Top search & specialty chips
         JPanel top = new JPanel();
@@ -91,10 +91,9 @@ public class DoctorsPanel extends JPanel {
 
         gridPanel = new JPanel(new GridLayout(0, 2, 14, 14));
         gridPanel.setOpaque(false);
-        gridPanel.setBorder(new EmptyBorder(4, 0, 100, 0));
+        gridPanel.setBorder(new EmptyBorder(4, 0, 140, 0));
 
-        JPanel gridWrap = new JPanel(new BorderLayout());
-        gridWrap.setOpaque(false);
+        ScrollableWidthPanel gridWrap = new ScrollableWidthPanel(new BorderLayout());
         gridWrap.add(gridPanel, BorderLayout.NORTH);
 
         add(top, BorderLayout.NORTH);
@@ -108,7 +107,11 @@ public class DoctorsPanel extends JPanel {
 
         for (DoctorDto doc : docs) {
             RoundedCard card = new RoundedCard(18);
-            card.setLayout(new BorderLayout(0, 10));
+            card.setLayout(new BorderLayout(0, 12));
+
+            JPanel headRow = new JPanel(new BorderLayout(12, 0));
+            headRow.setOpaque(false);
+            headRow.add(new AvatarCircle(doc.fullName(), 48), BorderLayout.WEST);
 
             JPanel body = new JPanel();
             body.setOpaque(false);
@@ -117,26 +120,38 @@ public class DoctorsPanel extends JPanel {
             JLabel name = new JLabel(doc.fullName());
             name.setFont(DesktopTheme.font(15, Font.BOLD));
             name.setForeground(DesktopTheme.text());
-            JLabel spec = new JLabel(doc.specialtyRu() + " • " + doc.department() + " • Каб. " + doc.roomNumber());
+            JLabel spec = new JLabel(doc.specialtyRu() + " • Каб. " + doc.roomNumber());
             spec.setFont(DesktopTheme.font(12, Font.BOLD));
             spec.setForeground(DesktopTheme.accent());
-            JLabel bio = new JLabel("<html><body style='width: 310px'>" + doc.bioRu() + "</body></html>");
-            bio.setFont(DesktopTheme.font(12, Font.PLAIN));
-            bio.setForeground(DesktopTheme.textSecondary());
-            JLabel stats = new JLabel("★ " + String.format("%.1f", doc.rating()) + " (" + doc.reviewCount() + " отзывов) • " + doc.experienceYears() + " лет • " + doc.consultationFee() + " ₸");
-            stats.setFont(DesktopTheme.font(12, Font.PLAIN));
-            stats.setForeground(DesktopTheme.textMuted());
+
+            JPanel pills = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+            pills.setOpaque(false);
+            pills.setAlignmentX(Component.LEFT_ALIGNMENT);
+            pills.add(new PillBadge("★ " + String.format("%.1f", doc.rating()), DesktopTheme.warnSoft(), DesktopTheme.warn()));
+            pills.add(new PillBadge(doc.experienceYears() + " лет", DesktopTheme.surfaceSubtle(), DesktopTheme.textMuted()));
+            pills.add(new PillBadge(doc.consultationFee() + " ₸", DesktopTheme.accentSoft(), DesktopTheme.accent()));
 
             body.add(name);
-            body.add(Box.createVerticalStrut(3));
+            body.add(Box.createVerticalStrut(2));
             body.add(spec);
-            body.add(Box.createVerticalStrut(6));
-            body.add(bio);
-            body.add(Box.createVerticalStrut(6));
-            body.add(stats);
+            body.add(pills);
+            headRow.add(body, BorderLayout.CENTER);
 
-            JPanel footer = new JPanel(new BorderLayout());
+            JLabel bio = new JLabel("<html>" + doc.bioRu() + "</html>");
+            bio.setFont(DesktopTheme.font(12, Font.PLAIN));
+            bio.setForeground(DesktopTheme.textSecondary());
+
+            JPanel center = new JPanel(new BorderLayout(0, 8));
+            center.setOpaque(false);
+            center.add(headRow, BorderLayout.NORTH);
+            center.add(bio, BorderLayout.CENTER);
+
+            JPanel footer = new JPanel(new BorderLayout(8, 0));
             footer.setOpaque(false);
+            footer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, DesktopTheme.border()),
+                new EmptyBorder(10, 0, 0, 0)
+            ));
             JLabel slot = new JLabel("Слот: " + doc.nextAvailableDate() + " в " + doc.nextAvailableTime());
             slot.setFont(DesktopTheme.font(12, Font.BOLD));
             slot.setForeground(DesktopTheme.text());
@@ -148,7 +163,7 @@ public class DoctorsPanel extends JPanel {
             footer.add(slot, BorderLayout.CENTER);
             footer.add(bookBtn, BorderLayout.EAST);
 
-            card.add(body, BorderLayout.CENTER);
+            card.add(center, BorderLayout.CENTER);
             card.add(footer, BorderLayout.SOUTH);
             gridPanel.add(card);
         }

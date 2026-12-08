@@ -45,7 +45,7 @@ public class BaymaxChatPanel extends JPanel {
 
         setLayout(new BorderLayout(0, 12));
         setBackground(DesktopTheme.bg());
-        setBorder(new EmptyBorder(16, 22, 18, 22));
+        setBorder(new EmptyBorder(26, 24, 20, 24));
 
         // Header with Mini Talking Baymax Avatar
         JPanel header = new JPanel(new BorderLayout(12, 0));
@@ -92,11 +92,10 @@ public class BaymaxChatPanel extends JPanel {
         header.add(left, BorderLayout.WEST);
         header.add(clearBtn, BorderLayout.EAST);
 
-        // Messages area
-        messagesBox = new JPanel();
-        messagesBox.setOpaque(false);
+        // Messages area (tracks viewport width -> zero horizontal clipping!)
+        messagesBox = new ScrollableWidthPanel();
         messagesBox.setLayout(new BoxLayout(messagesBox, BoxLayout.Y_AXIS));
-        messagesBox.setBorder(new EmptyBorder(4, 0, 12, 4));
+        messagesBox.setBorder(new EmptyBorder(4, 0, 16, 4));
         scrollPane = DesktopComponents.smoothScroll(messagesBox);
 
         // Input Bar
