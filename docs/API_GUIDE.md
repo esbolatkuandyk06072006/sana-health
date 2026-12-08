@@ -20,12 +20,27 @@ Authorization: Bearer <accessToken>
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
-| `POST` | `/api/v1/auth/register` | Public | Регистрация пациента + создание электронной медкарты |
+| `POST` | `/api/v1/auth/register` | Public | Регистрация пациента по 12-значному ИИН РК (автопарсинг даты рождения и пола) + автоматическое создание электронной медкарты (группа крови, аллергии, хронические заболевания, экстренный контакт) и выдача JWT |
 | `POST` | `/api/v1/auth/login` | Public | Вход по `email` и `password`. Если 2FA отключена — выдаёт `accessToken`. Если 2FA включена — возвращает `{ requiresTwoFactor: true, tempToken }` |
 | `POST` | `/api/v1/auth/verify-2fa` | Public (`tempToken`) | Завершение входа с 2FA: принимает `{ tempToken, code }` (6-значный TOTP-код или одноразовый резервный код `XXXX-XXXX`) и выдаёт полноценный `accessToken` |
-| `GET` | `/api/v1/auth/me` | Authenticated | Профиль текущего пользователя (включая `twoFactorEnabled`) |
+| `GET` | `/api/v1/auth/me` | Authenticated | Профиль текущего пользователя (включая `iin`, `birthDate`, `gender`, `twoFactorEnabled`) |
 | `PUT` | `/api/v1/auth/profile` | Authenticated | Обновление ФИО, телефона и языка (`ru` / `kk` / `en`) |
 | `POST` | `/api/v1/auth/change-password` | Authenticated | Смена пароля |
+
+#### Пример запроса `POST /api/v1/auth/register` (с ИИН и авто-созданием EMR):
+```json
+{
+  "iin": "030514551234",
+  "fullName": "Нурлан Сериков",
+  "phone": "+7 (707) 555-44-33",
+  "email": "nurlan@sana.app",
+  "password": "Patient123!",
+  "bloodType": "A+",
+  "allergies": ["Пенициллин", "Пыльца"],
+  "chronicConditions": "Сезонный ринит",
+  "emergencyContact": "Мама • +7 (701) 111-22-33"
+}
+```
 
 ### 1.2 Управление 2FA (TOTP / RFC 6238)
 

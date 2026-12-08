@@ -3,9 +3,11 @@ package com.sana.health.dto;
 import com.sana.health.entity.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public final class AuthDtos {
@@ -18,10 +20,19 @@ public final class AuthDtos {
     ) {}
 
     public record RegisterRequest(
+        @NotBlank(message = "ИИН обязателен")
+        @Pattern(regexp = "\\d{12}", message = "ИИН должен состоять ровно из 12 цифр")
+        String iin,
         @NotBlank @Email String email,
         @NotBlank @Size(min = 6, max = 64) String password,
         @NotBlank @Size(min = 2, max = 120) String fullName,
-        String phone
+        String phone,
+        LocalDate birthDate,
+        String gender,
+        String bloodType,
+        List<String> allergies,
+        String chronicConditions,
+        String emergencyContact
     ) {}
 
     public record UpdateProfileRequest(
@@ -37,9 +48,12 @@ public final class AuthDtos {
 
     public record UserDto(
         Long id,
+        String iin,
         String email,
         String fullName,
         String phone,
+        LocalDate birthDate,
+        String gender,
         Role role,
         String avatarUrl,
         String preferredLanguage,

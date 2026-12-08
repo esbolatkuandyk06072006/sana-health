@@ -21,7 +21,9 @@ import { Avatar } from './components/Avatar';
 import { BookingModal } from './components/BookingModal';
 import { NotificationsModal } from './components/NotificationsModal';
 import { VerifyPage } from './components/VerifyPage';
-import { SanaMascot } from './components/SanaMascot';
+import { SplashScreen } from './components/SplashScreen';
+import { AuthScreen } from './components/AuthScreen';
+import { BaymaxMascot } from './components/BaymaxMascot';
 import { HomeView } from './views/HomeView';
 import { DoctorsView } from './views/DoctorsView';
 import { SanaAiView } from './views/SanaAiView';
@@ -42,6 +44,14 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState('home');
   const [verifyCode, setVerifyCode] = useState(() => parseVerifyCodeFromUrl());
+  const [showSplash, setShowSplash] = useState(() => {
+    if (parseVerifyCodeFromUrl()) return false;
+    try {
+      return !sessionStorage.getItem('sana_splash_seen');
+    } catch {
+      return false;
+    }
+  });
 
   const [doctors, setDoctors] = useState([]);
   const [appointments, setAppointments] = useState([]);
@@ -108,7 +118,7 @@ export default function App() {
     setNotifications(notifs || []);
   }, []);
 
-  // Bootstrap session: restore saved JWT, or auto-login demo patient on first visit for zero-friction UX
+  // Bootstrap session: restore saved JWT only — no anonymous auto-login (mandatory AuthScreen gate)
   useEffect(() => {
     refreshPublicData().catch(() => {});
 
@@ -125,22 +135,6 @@ export default function App() {
             return;
           } catch {
             setStoredToken(null);
-          }
-        }
-        // First visit: sign in demo patient seamlessly if user hasn't explicitly logged out
-        if (!sessionStorage.getItem('sana_logged_out')) {
-          try {
-            const res = await apiFetch('/auth/login', {
-              method: 'POST',
-              body: { email: 'patient@sana.app', password: 'Patient123!' },
-            });
-            if (res.accessToken && !res.requiresTwoFactor) {
-              setStoredToken(res.accessToken);
-              setUser(res.user);
-              await refreshPrivateData();
-            }
-          } catch {
-            // Stay guest if demo login unavailable
           }
         }
       } finally {
@@ -320,6 +314,38 @@ export default function App() {
         <div className="app-shell">
           <VerifyPage code={verifyCode} onBack={closeVerify} />
         </div>
+      </>
+    );
+  }
+
+  if (showSplash) {
+    return <SplashScreen subtitle={t.brandSub} onFinish={() => setShowSplash(false)} />;
+  }
+
+  if (!authReady) {
+    return (
+      <div className="ambient-canvas">
+        <div className="ambient-orb ambient-orb-1" />
+        <div className="ambient-orb ambient-orb-2" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <div className="ambient-canvas">
+          <div className="ambient-orb ambient-orb-1" />
+          <div className="ambient-orb ambient-orb-2" />
+        </div>
+        <AuthScreen
+          t={t}
+          lang={lang}
+          setLang={setLang}
+          theme={theme}
+          setTheme={setTheme}
+          onAuthSuccess={handleAuthSuccess}
+        />
       </>
     );
   }
@@ -515,12 +541,12 @@ export default function App() {
           )}
         </main>
 
-        {/* Floating Cartoon Medical Assistant Mascot */}
-        <SanaMascot
+        {/* Floating Talking Baymax Medical Assistant */}
+        <BaymaxMascot
           tab={tab}
           userRole={user?.role}
           lang={lang}
-          hidden={!authReady || tab === 'ai' || (!user && tab === 'settings')}
+          hidden={tab === 'ai'}
           onOpenAi={() => setTab('ai')}
         />
 

@@ -20,9 +20,12 @@ public class SanaMapper {
     public UserDto toUserDto(User user, Long doctorProfileId) {
         return new UserDto(
             user.getId(),
+            user.getIin(),
             user.getEmail(),
             user.getFullName(),
             user.getPhone(),
+            user.getBirthDate(),
+            user.getGender(),
             user.getRole(),
             user.getAvatarUrl(),
             user.getPreferredLanguage(),
