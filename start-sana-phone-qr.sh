@@ -17,6 +17,7 @@ if [ -z "${IP:-}" ]; then
   IP="127.0.0.1"
 fi
 URL="http://${IP}:8080"
+MOBILE_URL="${URL}/mobile.html"
 
 # 3. Start Sana server on 0.0.0.0:8080 if not already listening
 if ! curl -sf "http://127.0.0.1:8080/api/v1/health" >/dev/null 2>&1; then
@@ -54,12 +55,13 @@ QRCode.toFile(out, url, {
   if (err) { console.error(err); process.exit(1); }
   console.log("QR READY:", out, "->", url);
 });
-' "$URL" "$QR_OUT"
+' "$MOBILE_URL" "$QR_OUT"
 
 echo ""
 echo "=========================================="
 echo "  Sana — Умная клиника готова для телефона!"
-echo "  Адрес: $URL"
+echo "  Установка (Android APK + iPhone): $MOBILE_URL"
+echo "  Прямое скачивание Android APK:    ${URL}/Sana.apk"
 echo "  QR-код: $QR_OUT"
 echo "=========================================="
 open "$QR_OUT"
