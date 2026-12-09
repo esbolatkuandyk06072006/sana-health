@@ -35,6 +35,8 @@ public class SanaMainFrame extends JFrame {
     private BaymaxChatPanel baymaxChatPanel;
     private EmrPanel emrPanel;
     private WalletLabsPanel walletLabsPanel;
+    private SuperAppPanel superAppPanel;
+    private OtherDesktopPanel otherDesktopPanel;
     private DoctorWorkspacePanel doctorWorkspacePanel;
     private AdminPanel adminPanel;
     private SettingsPanel settingsPanel;
@@ -176,10 +178,12 @@ public class SanaMainFrame extends JFrame {
             addNavItem(navList, "settings", "⚙  " + DesktopI18n.t("navSettings"));
         } else {
             addNavItem(navList, "home", "🏠  " + DesktopI18n.t("navHome"));
-            addNavItem(navList, "wallet_labs", "🏥  Клиники и Кошелёк");
+            addNavItem(navList, "wallet_labs", "💳  Карты, Клиники, Анализы");
+            addNavItem(navList, "superapp", "💊  Дом / Аптека / Дневник");
             addNavItem(navList, "doctors", "🩺  " + DesktopI18n.t("navDoctors"));
             addNavItem(navList, "ai", "✨  " + DesktopI18n.t("navAi"));
             addNavItem(navList, "emr", "📋  " + DesktopI18n.t("navEmr"));
+            addNavItem(navList, "other", "☰  Другое и Поддержка");
             addNavItem(navList, "settings", "⚙  " + DesktopI18n.t("navSettings"));
         }
 
@@ -257,6 +261,14 @@ public class SanaMainFrame extends JFrame {
             },
             () -> switchTab("doctors"),
             () -> switchTab("emr"),
+            target -> {
+                if (target.startsWith("superapp:")) {
+                    switchTab("superapp");
+                    superAppPanel.openSection(target.substring("superapp:".length()));
+                } else {
+                    switchTab(target);
+                }
+            },
             doc -> DoctorsPanel.openBookingDialog(this, ctx, doc, () -> homePanel.refresh())
         );
         doctorsPanel = new DoctorsPanel(ctx, () -> {
@@ -267,6 +279,8 @@ public class SanaMainFrame extends JFrame {
         });
         emrPanel = new EmrPanel(ctx);
         walletLabsPanel = new WalletLabsPanel(ctx);
+        superAppPanel = new SuperAppPanel(ctx);
+        otherDesktopPanel = new OtherDesktopPanel(ctx);
         doctorWorkspacePanel = new DoctorWorkspacePanel(ctx);
         adminPanel = new AdminPanel(ctx);
         settingsPanel = new SettingsPanel(
@@ -281,9 +295,11 @@ public class SanaMainFrame extends JFrame {
 
         screenDeck.add(homePanel, "home");
         screenDeck.add(walletLabsPanel, "wallet_labs");
+        screenDeck.add(superAppPanel, "superapp");
         screenDeck.add(doctorsPanel, "doctors");
         screenDeck.add(baymaxChatPanel, "ai");
         screenDeck.add(emrPanel, "emr");
+        screenDeck.add(otherDesktopPanel, "other");
         screenDeck.add(doctorWorkspacePanel, "reception");
         screenDeck.add(adminPanel, "admin");
         screenDeck.add(settingsPanel, "settings");
@@ -316,6 +332,8 @@ public class SanaMainFrame extends JFrame {
         switch (tabId) {
             case "home" -> homePanel.refresh();
             case "wallet_labs" -> walletLabsPanel.refresh();
+            case "superapp" -> superAppPanel.refresh();
+            case "other" -> otherDesktopPanel.refresh();
             case "doctors" -> doctorsPanel.refresh();
             case "ai" -> baymaxChatPanel.refresh();
             case "emr" -> emrPanel.refresh();

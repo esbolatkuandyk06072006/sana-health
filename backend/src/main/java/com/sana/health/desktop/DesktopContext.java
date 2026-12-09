@@ -27,6 +27,7 @@ public class DesktopContext {
     public final WalletService walletService;
     public final LabService labService;
     public final EngagementService engagementService;
+    public final SuperAppService superAppService;
 
     private UserDto currentUser;
     private String selectedCity = "Алматы";
@@ -47,6 +48,7 @@ public class DesktopContext {
         this.walletService = springContext.getBean(WalletService.class);
         this.labService = springContext.getBean(LabService.class);
         this.engagementService = springContext.getBean(EngagementService.class);
+        this.superAppService = springContext.getBean(SuperAppService.class);
     }
 
     public String getSelectedCity() {
