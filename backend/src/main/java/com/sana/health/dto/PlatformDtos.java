@@ -68,8 +68,13 @@ public final class PlatformDtos {
         @NotNull Long labTestId,
         Long clinicId,
         String city,
-        LocalDate scheduledDate
-    ) {}
+        LocalDate scheduledDate,
+        Long cardId
+    ) {
+        public CreateLabOrderRequest(Long labTestId, Long clinicId, String city, LocalDate scheduledDate) {
+            this(labTestId, clinicId, city, scheduledDate, null);
+        }
+    }
 
     public record LabOrderDto(
         Long id,

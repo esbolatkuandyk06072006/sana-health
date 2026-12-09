@@ -46,6 +46,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/doctors/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/clinics/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/labs/catalog/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/pharmacy/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/queue/live").permitAll()
                 // WebSocket handshake
                 .requestMatchers("/ws/**").permitAll()

@@ -14,6 +14,7 @@ import {
   Heart,
 } from 'lucide-react';
 import { apiFetch, openLabResultPdf } from '../lib/api';
+import { PaymentMethodSelector } from '../components/PaymentMethodSelector';
 
 const CATEGORIES = [
   { id: 'ALL', label: 'Все анализы' },
@@ -66,6 +67,8 @@ export function LabsView({
   const [results, setResults] = useState([]);
   const [resultCategory, setResultCategory] = useState('ALL');
   const [openPrepId, setOpenPrepId] = useState(null);
+  const [checkoutTest, setCheckoutTest] = useState(null);
+  const [labPayment, setLabPayment] = useState({ mode: 'WALLET', cardId: null, label: 'Баланс Sana' });
   const [orderingId, setOrderingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -125,19 +128,25 @@ export function LabsView({
       onRequireAuth();
       return;
     }
-    if (orderingId) return;
-    setOrderingId(test.id);
+    setCheckoutTest(test);
+  };
+
+  const confirmCheckoutOrder = async () => {
+    if (!checkoutTest || orderingId) return;
+    setOrderingId(checkoutTest.id);
     setError('');
     try {
       const order = await apiFetch('/labs/orders', {
         method: 'POST',
         body: {
-          labTestId: test.id,
+          labTestId: checkoutTest.id,
           clinicId: selectedClinicId ? Number(selectedClinicId) : null,
           city,
+          cardId: labPayment.mode === 'CARD' ? labPayment.cardId : null,
         },
       });
-      showToast('Анализ оплачен с Кошелька', `«${test.name}» (${test.price.toLocaleString()} ₸) · Код: ${order.verificationCode}`);
+      showToast('Анализ оплачен!', `«${checkoutTest.name}» (${labPayment.label}) · Код: ${order.verificationCode}`);
+      setCheckoutTest(null);
       if (onOrderCreated) onOrderCreated(order);
     } catch (e) {
       setError(e.message);
@@ -391,6 +400,35 @@ export function LabsView({
             </div>
           )}
         </>
+      )}
+
+      {/* Bank Card / Balance Checkout Sheet for Lab Test */}
+      {checkoutTest && (
+        <div className="modal-backdrop" onClick={() => setCheckoutTest(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 6 }}>Оплата анализа</h3>
+            <div style={{ padding: 12, borderRadius: 12, background: 'var(--surface-subtle)', marginBottom: 14 }}>
+              <div style={{ fontWeight: 700, fontSize: 14.5 }}>{checkoutTest.name}</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                Готовность: {checkoutTest.turnaroundTime} • К оплате: <b style={{ color: 'var(--accent)' }}>{checkoutTest.price.toLocaleString()} ₸</b>
+              </div>
+            </div>
+            <PaymentMethodSelector
+              amount={checkoutTest.price}
+              walletBalance={walletBalance}
+              value={labPayment}
+              onChange={setLabPayment}
+            />
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <button type="button" className="btn-secondary" style={{ flex: 1 }} onClick={() => setCheckoutTest(null)}>
+                Отмена
+              </button>
+              <button type="button" className="btn-primary" style={{ flex: 2 }} disabled={!!orderingId} onClick={confirmCheckoutOrder}>
+                {orderingId ? 'Оплата...' : `Оплатить ${checkoutTest.price.toLocaleString()} ₸`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

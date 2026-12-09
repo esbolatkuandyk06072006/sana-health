@@ -57,10 +57,15 @@ public final class ClinicalDtos {
         @NotNull LocalDate appointmentDate,
         @NotNull LocalTime startTime,
         String reason,
-        Boolean payWithWallet
+        Boolean payWithWallet,
+        Long cardId
     ) {
         public CreateAppointmentRequest(Long doctorId, LocalDate appointmentDate, LocalTime startTime, String reason) {
-            this(doctorId, appointmentDate, startTime, reason, false);
+            this(doctorId, appointmentDate, startTime, reason, false, null);
+        }
+
+        public CreateAppointmentRequest(Long doctorId, LocalDate appointmentDate, LocalTime startTime, String reason, Boolean payWithWallet) {
+            this(doctorId, appointmentDate, startTime, reason, payWithWallet, null);
         }
     }
 

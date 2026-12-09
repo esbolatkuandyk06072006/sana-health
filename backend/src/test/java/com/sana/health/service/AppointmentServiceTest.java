@@ -7,6 +7,7 @@ import com.sana.health.exception.SlotAlreadyBookedException;
 import com.sana.health.mapper.SanaMapper;
 import com.sana.health.repository.AppointmentRepository;
 import com.sana.health.repository.DoctorProfileRepository;
+import com.sana.health.repository.PaymentCardRepository;
 import com.sana.health.repository.SupportTicketRepository;
 import com.sana.health.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ class AppointmentServiceTest {
     @Mock private QueueRealtimeService queueRealtimeService;
     @Mock private WalletService walletService;
     @Mock private SupportTicketRepository supportTicketRepository;
+    @Mock private PaymentCardRepository paymentCardRepository;
 
     private AppointmentService appointmentService;
     private User patient;
@@ -47,6 +49,7 @@ class AppointmentServiceTest {
             queueRealtimeService,
             walletService,
             supportTicketRepository,
+            paymentCardRepository,
             new SanaMapper("http://localhost:8080")
         );
 

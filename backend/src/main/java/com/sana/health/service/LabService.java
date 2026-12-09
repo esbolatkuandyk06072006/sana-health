@@ -39,6 +39,7 @@ public class LabService {
     private final ClinicRepository clinicRepository;
     private final UserRepository userRepository;
     private final MedicalRecordRepository medicalRecordRepository;
+    private final PaymentCardRepository paymentCardRepository;
     private final WalletService walletService;
     private final QueueRealtimeService queueRealtimeService;
     private final QrCodeGenerator qrCodeGenerator;
@@ -52,6 +53,7 @@ public class LabService {
         ClinicRepository clinicRepository,
         UserRepository userRepository,
         MedicalRecordRepository medicalRecordRepository,
+        PaymentCardRepository paymentCardRepository,
         WalletService walletService,
         QueueRealtimeService queueRealtimeService,
         QrCodeGenerator qrCodeGenerator,
@@ -64,6 +66,7 @@ public class LabService {
         this.clinicRepository = clinicRepository;
         this.userRepository = userRepository;
         this.medicalRecordRepository = medicalRecordRepository;
+        this.paymentCardRepository = paymentCardRepository;
         this.walletService = walletService;
         this.queueRealtimeService = queueRealtimeService;
         this.qrCodeGenerator = qrCodeGenerator;
@@ -109,13 +112,24 @@ public class LabService {
 
         String code = "SANA-LAB-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
 
-        // Hold payment from Sana Wallet (throws 400 if insufficient funds)
-        walletService.holdPayment(
-            patientId,
-            test.getPrice(),
-            "Оплата анализа: " + test.getName() + (clinic != null ? " (" + clinic.getName() + ")" : ""),
-            code
-        );
+        // Pay with linked bank card OR Sana Balance (throws 400 if insufficient funds, 403 if foreign card)
+        String paymentDesc;
+        if (req.cardId() != null) {
+            PaymentCard card = paymentCardRepository.findById(req.cardId())
+                .orElseThrow(() -> new ResourceNotFoundException("Выбранная банковская карта не найдена."));
+            if (!card.getUser().getId().equals(patientId)) {
+                throw new AccessDeniedException("Нельзя оплачивать чужой картой.");
+            }
+            paymentDesc = "картой " + card.getBrand() + " •••• " + card.getLast4();
+        } else {
+            walletService.holdPayment(
+                patientId,
+                test.getPrice(),
+                "Оплата анализа: " + test.getName() + (clinic != null ? " (" + clinic.getName() + ")" : ""),
+                code
+            );
+            paymentDesc = "с баланса Sana";
+        }
 
         LabOrder order = new LabOrder();
         order.setPatient(patient);
@@ -132,7 +146,7 @@ public class LabService {
         queueRealtimeService.notifyUser(
             patient,
             "Заказ анализа оформлен",
-            "Анализ «" + test.getName() + "» оплачен с Кошелька (" + test.getPrice() + " ₸). Дата: " + saved.getScheduledDate(),
+            "Анализ «" + test.getName() + "» оплачен " + paymentDesc + " (" + test.getPrice() + " ₸). Дата: " + saved.getScheduledDate(),
             "LAB_ORDERED"
         );
 

@@ -39,6 +39,10 @@ import { OrdersView } from './views/OrdersView';
 import { FavoritesView } from './views/FavoritesView';
 import { MessengerView } from './views/MessengerView';
 import { OtherView } from './views/OtherView';
+import { HealthDiaryView } from './views/HealthDiaryView';
+import { HomeVisitView } from './views/HomeVisitView';
+import { PharmacyView } from './views/PharmacyView';
+import { PillboxPassportView } from './views/PillboxPassportView';
 
 const CITIES = ['Алматы', 'Астана', 'Шымкент', 'Тараз', 'Караганда', 'Актобе'];
 
@@ -64,7 +68,9 @@ export default function App() {
   const [otherSubPage, setOtherSubPage] = useState(null);
   const [labsInitialSubTab, setLabsInitialSubTab] = useState('order');
   const [labsPreselectedClinic, setLabsPreselectedClinic] = useState(null);
+  const [pillboxInitialTab, setPillboxInitialTab] = useState('pillbox');
   const [showCityModal, setShowCityModal] = useState(false);
+  const [showSosModal, setShowSosModal] = useState(false);
 
   const [verifyCode, setVerifyCode] = useState(() => parseVerifyCodeFromUrl());
   const [showSplash, setShowSplash] = useState(() => {
@@ -296,6 +302,12 @@ export default function App() {
         setLabsInitialSubTab('order');
         setLabsPreselectedClinic(null);
         setTab('labs');
+      } else if (tileId === 'passport') {
+        setPillboxInitialTab('passport');
+        setTab('pillbox');
+      } else if (tileId === 'pillbox') {
+        setPillboxInitialTab('pillbox');
+        setTab('pillbox');
       } else {
         setTab(tileId);
       }
@@ -389,7 +401,7 @@ export default function App() {
     { id: 'other', label: 'Другое', Icon: MoreHorizontal, auth: false },
   ];
 
-  const activeNavId = ['paid-clinics', 'my-polyclinic', 'osms', 'labs', 'messenger', 'wallet', 'doctors', 'ai'].includes(tab)
+  const activeNavId = ['paid-clinics', 'my-polyclinic', 'osms', 'labs', 'messenger', 'wallet', 'doctors', 'ai', 'diary', 'home-visit', 'pharmacy', 'pillbox'].includes(tab)
     ? 'home'
     : tab;
 
@@ -513,7 +525,51 @@ export default function App() {
                 appointments={appointments}
                 notifications={notifications}
                 onOpenTile={handleOpenTile}
+                onOpenSos={() => setShowSosModal(true)}
                 onOpenVerifyQuick={openVerify}
+              />
+            )}
+
+            {tab === 'diary' && user && (
+              <HealthDiaryView
+                onAskBaymax={(prompt) => {
+                  setAiInitialPrompt(prompt);
+                  handleOpenTile('ai', true);
+                }}
+                onBack={() => setTab('home')}
+                showToast={showToast}
+              />
+            )}
+
+            {tab === 'home-visit' && user && (
+              <HomeVisitView
+                city={city}
+                walletBalance={wallet?.balance ?? null}
+                onWalletUpdated={() => refreshPrivateData()}
+                onBack={() => setTab('home')}
+                showToast={showToast}
+              />
+            )}
+
+            {tab === 'pharmacy' && (
+              <PharmacyView
+                city={city}
+                user={user}
+                onBack={() => setTab('home')}
+                onAskBaymax={(prompt) => {
+                  setAiInitialPrompt(prompt);
+                  handleOpenTile('ai', true);
+                }}
+                showToast={showToast}
+              />
+            )}
+
+            {tab === 'pillbox' && user && (
+              <PillboxPassportView
+                initialTab={pillboxInitialTab}
+                onOpenVerify={openVerify}
+                onBack={() => setTab('home')}
+                showToast={showToast}
               />
             )}
 
@@ -816,6 +872,50 @@ export default function App() {
             refreshPrivateData().catch(() => {});
           }}
         />
+      )}
+
+      {/* SOS 103 Emergency Medical ID Modal */}
+      {showSosModal && (
+        <div className="modal-backdrop" onClick={() => setShowSosModal(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, borderTop: '4px solid var(--danger)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ fontSize: 19, fontWeight: 800, color: 'var(--danger)' }}>🚨 Тревожная кнопка SOS</h3>
+              <button className="btn-secondary btn-sm" onClick={() => setShowSosModal(false)} style={{ padding: 6 }}>
+                <X size={17} />
+              </button>
+            </div>
+            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+              Экстренная карточка пациента для бригады скорой помощи (вдохновлено DamuMed SOS + Apple Medical ID):
+            </p>
+            <div style={{ padding: 14, borderRadius: 14, background: 'var(--danger-soft)', marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5 }}>
+              <div><b>Пациент:</b> {user?.fullName || 'Гость (войдите, чтобы показать ИИН)'}</div>
+              <div><b>ИИН:</b> {user?.iin || '980514350128'} • <b>Город:</b> {city}</div>
+              <div><b>Группа крови:</b> A(II) Rh+</div>
+              <div style={{ color: 'var(--danger)', fontWeight: 700 }}>
+                ⚠️ Аллергии (Allergy Guard): Пенициллин (отёк Квинке), Аспирин (НПВС)
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <a href="tel:103" className="btn-primary" style={{ background: 'var(--danger)', textDecoration: 'none', justifyContent: 'center' }}>
+                📞 Скорая 103
+              </a>
+              <a href="tel:112" className="btn-secondary" style={{ textDecoration: 'none', justifyContent: 'center', fontWeight: 700 }}>
+                📞 Служба 112
+              </a>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => {
+                setShowSosModal(false);
+                handleOpenTile('home-visit', true);
+              }}
+            >
+              Вызвать платного врача на дом (40 мин) →
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Toast Notification */}

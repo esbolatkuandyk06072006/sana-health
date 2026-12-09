@@ -10,6 +10,7 @@ import com.sana.health.exception.SlotAlreadyBookedException;
 import com.sana.health.mapper.SanaMapper;
 import com.sana.health.repository.AppointmentRepository;
 import com.sana.health.repository.DoctorProfileRepository;
+import com.sana.health.repository.PaymentCardRepository;
 import com.sana.health.repository.SupportTicketRepository;
 import com.sana.health.repository.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,6 +30,7 @@ public class AppointmentService {
     private final QueueRealtimeService queueRealtimeService;
     private final WalletService walletService;
     private final SupportTicketRepository supportTicketRepository;
+    private final PaymentCardRepository paymentCardRepository;
     private final SanaMapper mapper;
 
     public AppointmentService(
@@ -38,6 +40,7 @@ public class AppointmentService {
         QueueRealtimeService queueRealtimeService,
         WalletService walletService,
         SupportTicketRepository supportTicketRepository,
+        PaymentCardRepository paymentCardRepository,
         SanaMapper mapper
     ) {
         this.appointmentRepository = appointmentRepository;
@@ -46,6 +49,7 @@ public class AppointmentService {
         this.queueRealtimeService = queueRealtimeService;
         this.walletService = walletService;
         this.supportTicketRepository = supportTicketRepository;
+        this.paymentCardRepository = paymentCardRepository;
         this.mapper = mapper;
     }
 
@@ -85,8 +89,16 @@ public class AppointmentService {
             appointment.setStatus(AppointmentStatus.SCHEDULED);
         }
 
-        // Optional Sana Wallet escrow payment (HOLD_PAYMENT until visit confirmed)
-        if (Boolean.TRUE.equals(req.payWithWallet()) && doctor.getConsultationFee() > 0) {
+        // Bank Card OR Sana Balance escrow payment (HOLD until visit confirmed)
+        if (req.cardId() != null && doctor.getConsultationFee() > 0) {
+            PaymentCard card = paymentCardRepository.findById(req.cardId())
+                .orElseThrow(() -> new ResourceNotFoundException("Выбранная банковская карта не найдена."));
+            if (!card.getUser().getId().equals(patientId)) {
+                throw new AccessDeniedException("Нельзя оплачивать чужой картой.");
+            }
+            appointment.setPaidAmount(doctor.getConsultationFee());
+            appointment.setPaymentStatus("HELD");
+        } else if (Boolean.TRUE.equals(req.payWithWallet()) && doctor.getConsultationFee() > 0) {
             walletService.holdPayment(
                 patientId,
                 doctor.getConsultationFee(),

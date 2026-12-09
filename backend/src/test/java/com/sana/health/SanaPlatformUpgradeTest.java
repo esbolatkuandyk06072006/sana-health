@@ -231,4 +231,74 @@ class SanaPlatformUpgradeTest {
         assertThat(labRes.recommendedSpecialty()).isEqualTo("Endocrinologist");
         assertThat(labRes.replyText()).contains("30–100");
     }
+
+    @Test
+    @DisplayName("SuperApp: Bank card Luhn validation, PCI masking, IDOR card protection, Home Visit, Diary, Pillbox, and Pharmacy")
+    void superAppCardsHomeVisitDiaryPillboxAndPharmacy() throws Exception {
+        // 1. Invalid Luhn card number -> 400
+        mockMvc.perform(post("/api/v1/cards")
+                .header("Authorization", "Bearer " + patientToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"cardNumber\":\"4400430123456784\",\"cardHolder\":\"TEST USER\",\"expiryMonth\":8,\"expiryYear\":2029,\"cvv\":\"123\"}"))
+            .andExpect(status().isBadRequest());
+
+        // 2. Valid Luhn Kaspi Gold card -> 201, masked to last4, NO cvv/full number in response
+        MvcResult cardRes = mockMvc.perform(post("/api/v1/cards")
+                .header("Authorization", "Bearer " + patientToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"cardNumber\":\"4400430123456789\",\"cardHolder\":\"AIDOS KARIMOV\",\"expiryMonth\":8,\"expiryYear\":2029,\"cvv\":\"742\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.brand").value("KASPI"))
+            .andExpect(jsonPath("$.last4").value("6789"))
+            .andReturn();
+        String cardJson = cardRes.getResponse().getContentAsString();
+        assertThat(cardJson).doesNotContain("4400430123456789").doesNotContain("742");
+        Long cardId = objectMapper.readTree(cardJson).get("id").asLong();
+
+        // 3. IDOR check: another user cannot pay with this card -> 403
+        mockMvc.perform(post("/api/v1/home-visits")
+                .header("Authorization", "Bearer " + otherPatientToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "serviceType", "THERAPIST",
+                    "city", "Тараз",
+                    "address", "пр. Толе би 48, кв. 10",
+                    "cardId", cardId,
+                    "payWithWallet", false
+                ))))
+            .andExpect(status().isForbidden());
+
+        // 4. Owner orders Therapist Home Visit paying by Kaspi card -> 201
+        mockMvc.perform(post("/api/v1/home-visits")
+                .header("Authorization", "Bearer " + patientToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "serviceType", "THERAPIST",
+                    "city", "Тараз",
+                    "address", "пр. Толе би 48, кв. 10",
+                    "symptoms", "Температура 38.2",
+                    "cardId", cardId,
+                    "payWithWallet", false
+                ))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.paymentMethodLabel").value("KASPI •••• 6789"))
+            .andExpect(jsonPath("$.status").value("DISPATCHED"));
+
+        // 5. Health Diary + Pillbox + eDensaulyq Passport + Guest Pharmacy
+        mockMvc.perform(post("/api/v1/diary/metrics")
+                .header("Authorization", "Bearer " + patientToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"metricType\":\"BP\",\"valuePrimary\":120,\"valueSecondary\":80,\"note\":\"Утро\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("NORMAL"));
+
+        mockMvc.perform(get("/api/v1/passport")
+                .header("Authorization", "Bearer " + patientToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.vaccinations").isArray());
+
+        mockMvc.perform(get("/api/v1/pharmacy/search").param("city", "Тараз"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].city").value("Тараз"));
+    }
 }
