@@ -245,7 +245,7 @@ public class HomePanel extends JPanel {
         apptCard.add(Box.createVerticalStrut(8));
 
         if (activeAppt != null) {
-            JLabel ai = new JLabel(activeAppt.doctorName() + " • " + activeAppt.doctorSpecialtyRu() + " • Каб. " + activeAppt.roomNumber
+            JLabel ai = new JLabel(activeAppt.doctorName() + " • " + activeAppt.doctorSpecialtyRu() + " • Каб. " + activeAppt.roomNumber()
                 + " • " + activeAppt.appointmentDate() + " в " + activeAppt.startTime().toString().substring(0, 5)
                 + (activeAppt.queueTicket() != null ? " (Талон " + activeAppt.queueTicket() + ")" : ""));
             ai.setFont(DesktopTheme.font(13, Font.BOLD));
