@@ -7,12 +7,12 @@ import { BaymaxAvatarSvg } from '../components/BaymaxMascot';
 
 const SUGGESTIONS = [
   'Болит горло при глотании и температура 38.2',
-  'Частая головная боль и головокружение к вечеру',
-  'Давит в груди и участился пульс',
+  'Расшифруй анализ: витамин D 18 нг/мл и гемоглобин 112',
+  'Как подготовиться к анализу крови на ферритин и ОАМ?',
   'Тамағым ауырып, қызуым көтерілді',
 ];
 
-export function SanaAiView({ t, lang, user, initialPrompt, onClearInitialPrompt, onOneClickBook, onRequireAuth }) {
+export function SanaAiView({ t, lang, city, user, initialPrompt, onClearInitialPrompt, onOneClickBook, onRequireAuth }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -107,7 +107,7 @@ export function SanaAiView({ t, lang, user, initialPrompt, onClearInitialPrompt,
     try {
       const reply = await apiFetch('/ai/chat', {
         method: 'POST',
-        body: { message: content, language: lang },
+        body: { message: content, language: lang, city },
       });
       setMessages((prev) => [...prev, reply]);
       animateReplyText(reply.id, reply.content);

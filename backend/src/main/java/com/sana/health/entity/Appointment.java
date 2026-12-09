@@ -51,6 +51,18 @@ public class Appointment {
     @Column(length = 1200)
     private String doctorNotes;
 
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int paidAmount = 0;
+
+    @Column(length = 24)
+    private String paymentStatus = "NONE"; // NONE, HELD, CONFIRMED, REFUNDED
+
+    @Column(length = 32)
+    private String visitVerificationStatus = "PENDING"; // PENDING, CONFIRMED_BY_PATIENT, DISPUTED_BY_PATIENT
+
+    @Column(length = 500)
+    private String disputeReason;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -91,6 +103,18 @@ public class Appointment {
 
     public String getDoctorNotes() { return doctorNotes; }
     public void setDoctorNotes(String doctorNotes) { this.doctorNotes = doctorNotes; }
+
+    public int getPaidAmount() { return paidAmount; }
+    public void setPaidAmount(int paidAmount) { this.paidAmount = paidAmount; }
+
+    public String getPaymentStatus() { return paymentStatus != null ? paymentStatus : "NONE"; }
+    public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+
+    public String getVisitVerificationStatus() { return visitVerificationStatus != null ? visitVerificationStatus : "PENDING"; }
+    public void setVisitVerificationStatus(String visitVerificationStatus) { this.visitVerificationStatus = visitVerificationStatus; }
+
+    public String getDisputeReason() { return disputeReason; }
+    public void setDisputeReason(String disputeReason) { this.disputeReason = disputeReason; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

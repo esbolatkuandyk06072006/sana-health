@@ -65,6 +65,13 @@ public class DoctorProfile {
     @Column(nullable = false)
     private boolean available = true;
 
+    @Column(length = 80)
+    private String city = "Алматы";
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "clinic_id")
+    private Clinic clinic;
+
     public DoctorProfile() {}
 
     public Long getId() { return id; }
@@ -117,6 +124,12 @@ public class DoctorProfile {
 
     public int getSlotDurationMinutes() { return slotDurationMinutes; }
     public void setSlotDurationMinutes(int slotDurationMinutes) { this.slotDurationMinutes = slotDurationMinutes; }
+
+    public String getCity() { return city != null ? city : "Алматы"; }
+    public void setCity(String city) { this.city = city; }
+
+    public Clinic getClinic() { return clinic; }
+    public void setClinic(Clinic clinic) { this.clinic = clinic; }
 
     public String getLanguages() { return languages; }
     public void setLanguages(String languages) { this.languages = languages; }

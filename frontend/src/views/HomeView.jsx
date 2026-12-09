@@ -1,332 +1,275 @@
 import React, { useState } from 'react';
 import {
-  Search,
+  Building2,
+  Hospital,
+  ShieldCheck,
+  FileHeart,
+  FlaskConical,
+  MessageSquareHeart,
+  Wallet,
+  LayoutGrid,
   Sparkles,
-  Star,
-  CalendarClock,
-  ArrowRight,
-  Radio,
-  MapPin,
-  CheckCircle2,
-  XCircle,
+  Calendar,
+  ChevronRight,
+  Stethoscope,
+  QrCode,
+  ClipboardList,
+  X,
 } from 'lucide-react';
-import { getSpecialtyLabel } from '../lib/i18n';
-import { Avatar } from '../components/Avatar';
-
-const QUICK_SYMPTOMS = [
-  'Болит горло и температура 38',
-  'Сильная головная боль и усталость',
-  'Высокое давление, учащённый пульс',
-  'Сыпь на коже и зуд',
-];
 
 export function HomeView({
-  t,
-  lang,
+  city,
   user,
-  doctors,
-  appointments,
-  liveQueue,
-  onSearchDoctors,
-  onAskAi,
-  onSelectDoctor,
-  onCheckIn,
-  onCancelAppointment,
-  onGoDoctors,
-  onGoEmr,
+  appointments = [],
+  notifications = [],
+  onOpenTile,
+  onOpenVerifyQuick,
 }) {
-  const [searchText, setSearchText] = useState('');
+  const [showAllRubrics, setShowAllRubrics] = useState(false);
 
-  const activeAppt = (appointments || []).find((a) =>
-    ['IN_PROGRESS', 'CHECKED_IN', 'SCHEDULED'].includes(a.status)
-  );
+  const upcomingAppt = appointments.find((a) => a.status !== 'CANCELLED' && a.status !== 'COMPLETED');
+  const latestEvent = notifications[0];
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (!searchText.trim()) return;
-    onSearchDoctors(searchText.trim());
-  };
+  const BANNERS = [
+    {
+      id: 'osms',
+      title: 'Статус ОСМС / ГОБМП',
+      sub: user ? 'ЗАСТРАХОВАН · Правила прикрепления' : 'Войдите, чтобы проверить статус',
+      gradient: 'linear-gradient(135deg, #0D9488 0%, #0F766E 100%)',
+      Icon: ShieldCheck,
+    },
+    {
+      id: 'profile',
+      title: 'Проверьте личные данные и ИИН',
+      sub: user?.iin ? `ИИН: ${user.iin}` : 'Авто-EMR и семейный профиль',
+      gradient: 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)',
+      Icon: FileHeart,
+    },
+    {
+      id: 'orders',
+      title: 'Отслеживайте приёмы и анализы',
+      sub: 'Защита оплаты и от фиктивных приписок',
+      gradient: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+      Icon: Calendar,
+    },
+    {
+      id: 'ai',
+      title: 'Спросить Бэймакса AI',
+      sub: 'Разбор симптомов, анализов и подбор врача',
+      gradient: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+      Icon: Sparkles,
+    },
+  ];
 
-  const statusMeta = (status) => {
-    switch (status) {
-      case 'IN_PROGRESS':
-        return { label: t.statusInProgress, cls: 'pill-teal', highlight: true };
-      case 'CHECKED_IN':
-        return { label: t.statusCheckedIn, cls: 'pill-blue', highlight: false };
-      case 'SCHEDULED':
-        return { label: t.statusScheduled, cls: 'pill-muted', highlight: false };
-      default:
-        return { label: status, cls: 'pill-muted', highlight: false };
+  const TILES = [
+    {
+      id: 'paid-clinics',
+      title: 'Платные клиники',
+      sub: `г. ${city} · без прикрепления`,
+      Icon: Building2,
+      guestAllowed: true,
+    },
+    {
+      id: 'my-polyclinic',
+      title: 'Моя поликлиника',
+      sub: 'Бесплатно по ИИН',
+      Icon: Hospital,
+      guestAllowed: false,
+    },
+    {
+      id: 'osms',
+      title: 'Пакет ГОБМП / ОСМС',
+      sub: 'Статус и правила',
+      Icon: ShieldCheck,
+      guestAllowed: false,
+    },
+    {
+      id: 'emr',
+      title: 'Мои данные',
+      sub: 'EMR, аллергии, PDF+QR',
+      Icon: FileHeart,
+      guestAllowed: false,
+    },
+    {
+      id: 'labs',
+      title: 'Сдать анализы',
+      sub: 'Кровь, моча, кал, слюна',
+      Icon: FlaskConical,
+      guestAllowed: true,
+    },
+    {
+      id: 'messenger',
+      title: 'Мессенджер',
+      sub: 'Чат с клиникой и врачом',
+      Icon: MessageSquareHeart,
+      guestAllowed: false,
+    },
+    {
+      id: 'wallet',
+      title: 'Кошелёк',
+      sub: 'Оплата и возвраты в ₸',
+      Icon: Wallet,
+      guestAllowed: false,
+    },
+    {
+      id: 'all-rubrics',
+      title: 'Все рубрики',
+      sub: 'Врачи, AI, QR-проверка',
+      Icon: LayoutGrid,
+      guestAllowed: true,
+    },
+  ];
+
+  const handleTileClick = (tile) => {
+    if (tile.id === 'all-rubrics') {
+      setShowAllRubrics(true);
+      return;
     }
+    onOpenTile(tile.id, !tile.guestAllowed);
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Compact Search Bar */}
-      <form onSubmit={handleSearchSubmit} style={{ position: 'relative' }}>
-        <Search
-          size={18}
-          style={{
-            position: 'absolute',
-            left: 15,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            color: 'var(--text-muted)',
-            pointerEvents: 'none',
-          }}
-        />
-        <input
-          className="input"
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          placeholder={t.searchPlaceholder}
-          style={{
-            paddingLeft: 42,
-            paddingRight: 90,
-            height: 48,
-            borderRadius: 16,
-            background: 'var(--surface)',
-            boxShadow: 'var(--shadow-xs)',
-          }}
-        />
-        {searchText.trim() && (
+    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Horizontal Quick Banner Carousel (DamuMed style, elevated Sana aesthetics) */}
+      <div className="banner-strip">
+        {BANNERS.map(({ id, title, sub, gradient, Icon }) => (
           <button
-            type="submit"
-            className="btn btn-primary btn-sm"
-            style={{ position: 'absolute', right: 6, top: 6, height: 36, borderRadius: 11 }}
+            key={id}
+            type="button"
+            className="quick-banner"
+            style={{ background: gradient }}
+            onClick={() => onOpenTile(id, true)}
           >
-            Найти
-          </button>
-        )}
-      </form>
-
-      {/* Ask Sana AI Compact Hero Card */}
-      <div
-        className="card"
-        style={{
-          padding: 18,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 14,
-          borderColor: 'rgba(13, 148, 136, 0.25)',
-          background: 'linear-gradient(135deg, var(--surface) 60%, var(--accent-soft) 100%)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 14,
-                background: 'var(--accent)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <Sparkles size={20} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <h2 style={{ fontSize: 17, fontWeight: 700 }}>{t.askAiTitle}</h2>
-                <span className="pill pill-teal" style={{ fontSize: 11, padding: '3px 8px' }}>EMR + Allergy Guard</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <div style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(255,255,255,0.2)', display: 'grid', placeItems: 'center' }}>
+                <Icon size={18} color="#fff" />
               </div>
-              <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                {t.askAiSub}
-              </p>
+              <ChevronRight size={16} color="rgba(255,255,255,0.8)" />
             </div>
-          </div>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => onAskAi('')}
-            style={{ flexShrink: 0, borderRadius: 12 }}
-          >
-            {t.askAiCta} <ArrowRight size={14} />
+            <div style={{ textAlign: 'left', marginTop: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.25 }}>{title}</div>
+              <div style={{ fontSize: 11.5, opacity: 0.86, marginTop: 3, lineHeight: 1.3 }}>{sub}</div>
+            </div>
           </button>
-        </div>
-
-        <div className="scroll-chips">
-          {QUICK_SYMPTOMS.map((sym) => (
-            <button
-              key={sym}
-              onClick={() => onAskAi(sym)}
-              style={{
-                padding: '7px 12px',
-                borderRadius: 999,
-                fontSize: 12.5,
-                fontWeight: 500,
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                color: 'var(--text-secondary)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {sym}
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
 
-      {/* Upcoming Appointment & Live Queue Widget */}
-      <div
-        className="card"
-        style={{
-          padding: 18,
-          borderColor: activeAppt?.status === 'IN_PROGRESS' ? 'var(--accent)' : 'var(--border)',
-          boxShadow: activeAppt?.status === 'IN_PROGRESS' ? '0 0 0 3px var(--accent-soft)' : 'var(--shadow-xs)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Radio size={15} color="var(--accent)" />
-            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)' }}>{t.activeAppointment}</span>
-          </div>
-          <span className="pill pill-muted" style={{ fontSize: 11 }}>
-            В очереди сейчас: {liveQueue.filter((q) => q.status === 'CHECKED_IN' || q.status === 'IN_PROGRESS').length}
-          </span>
+      {/* Clean 2-Column DamuMed-inspired Service Tile Grid */}
+      <div className="damu-tile-grid">
+        {TILES.map((tile) => {
+          const Icon = tile.Icon;
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              className="card damu-tile"
+              onClick={() => handleTileClick(tile)}
+            >
+              <div className="damu-tile-icon">
+                <Icon size={22} />
+              </div>
+              <div style={{ textAlign: 'left', minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--text)', lineHeight: 1.25 }}>{tile.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.3 }}>{tile.sub}</div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Current Events Section */}
+      <div className="card" style={{ padding: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <h2 style={{ fontSize: 16.5, fontWeight: 800 }}>Текущие события</h2>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            style={{ fontSize: 12.5, padding: '6px 12px' }}
+            onClick={() => onOpenTile('orders', true)}
+          >
+            Перейти <ChevronRight size={14} />
+          </button>
         </div>
 
-        {activeAppt ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Avatar src={activeAppt.doctorAvatarUrl} name={activeAppt.doctorName} size={48} />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>{activeAppt.doctorName}</div>
-                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                    {getSpecialtyLabel(activeAppt, lang)} • {t.room} {activeAppt.roomNumber}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <CalendarClock size={13} />
-                    {activeAppt.appointmentDate} • {activeAppt.startTime?.slice(0, 5)}
-                  </div>
-                </div>
+        {user && upcomingAppt ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 14, borderRadius: 14, background: 'var(--accent-soft)', flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase' }}>
+                Ближайший приём {upcomingAppt.queueTicket ? `• Талон ${upcomingAppt.queueTicket}` : ''}
               </div>
-
-              <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                {activeAppt.queueTicket && (
-                  <div
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: 12,
-                      background: activeAppt.status === 'IN_PROGRESS' ? 'var(--accent)' : 'var(--surface-subtle)',
-                      color: activeAppt.status === 'IN_PROGRESS' ? '#fff' : 'var(--text)',
-                      fontWeight: 800,
-                      fontSize: 15,
-                      letterSpacing: '0.03em',
-                    }}
-                  >
-                    {t.ticket} {activeAppt.queueTicket}
-                  </div>
-                )}
-                <span className={`pill ${statusMeta(activeAppt.status).cls}`}>
-                  {statusMeta(activeAppt.status).label}
-                </span>
+              <div style={{ fontWeight: 700, fontSize: 15, marginTop: 2 }}>{upcomingAppt.doctorName}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                {upcomingAppt.doctorSpecialtyRu || upcomingAppt.doctorSpecialty} • Каб. {upcomingAppt.roomNumber} • {upcomingAppt.appointmentDate} в {String(upcomingAppt.startTime).slice(0, 5)}
               </div>
             </div>
-
-            {activeAppt.status === 'IN_PROGRESS' && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 12,
-                  background: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <MapPin size={16} />
-                Пройдите в кабинет {activeAppt.roomNumber} — врач ожидает вас!
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {activeAppt.status === 'SCHEDULED' && (
-                <button className="btn btn-primary btn-sm" onClick={() => onCheckIn(activeAppt.id)}>
-                  <CheckCircle2 size={14} /> {t.checkInBtn}
-                </button>
-              )}
-              <button className="btn btn-secondary btn-sm" onClick={onGoEmr}>
-                Медкарта и рецепты
-              </button>
-              {activeAppt.status !== 'IN_PROGRESS' && (
-                <button className="btn btn-danger btn-sm" onClick={() => onCancelAppointment(activeAppt.id)}>
-                  <XCircle size={14} /> {t.cancelBtn}
-                </button>
-              )}
-            </div>
+            <button className="btn-primary btn-sm" onClick={() => onOpenTile('orders', true)}>
+              Открыть запись
+            </button>
+          </div>
+        ) : user && latestEvent ? (
+          <div style={{ padding: 14, borderRadius: 14, background: 'var(--surface-subtle)' }}>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>{latestEvent.title}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 3 }}>{latestEvent.message}</div>
           </div>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 14.5 }}>{t.noAppointments}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{t.bookFirst}</div>
+          <div style={{ padding: '14px 8px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13.5 }}>
+            <div>У вас нет новых событий</div>
+            <div style={{ fontSize: 12.5, marginTop: 4 }}>
+              {user
+                ? 'Запишитесь в платную клинику или сдайте анализы — все статусы появятся здесь.'
+                : 'Войдите с ИИН, чтобы видеть записи, талоны живой очереди и готовность анализов.'}
             </div>
-            <button className="btn btn-secondary btn-sm" onClick={onGoDoctors}>
-              {t.allDoctors} <ArrowRight size={14} />
-            </button>
           </div>
         )}
       </div>
 
-      {/* Top Doctors Section */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <h3 style={{ fontSize: 17, fontWeight: 700 }}>{t.topDoctors}</h3>
-          <button
-            onClick={onGoDoctors}
-            style={{ color: 'var(--accent)', fontSize: 13.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}
-          >
-            {t.allDoctors} <ArrowRight size={14} />
-          </button>
-        </div>
-
-        <div className="grid-2">
-          {(doctors || []).slice(0, 6).map((doc) => (
-            <div key={doc.id} className="card card-hover" style={{ padding: 15, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                <Avatar src={doc.avatarUrl} name={doc.fullName} size={52} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {doc.fullName}
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--accent)', fontWeight: 600 }}>
-                    {getSpecialtyLabel(doc, lang)}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, fontSize: 12, color: 'var(--text-muted)' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--text)', fontWeight: 600 }}>
-                      <Star size={12} fill="#F59E0B" color="#F59E0B" /> {doc.rating.toFixed(1)}
-                    </span>
-                    <span>•</span>
-                    <span>{doc.experienceYears} {t.expYears}</span>
-                    <span>•</span>
-                    <span>{t.room} {doc.roomNumber}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-                <div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.nearestSlot}</div>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>
-                    {doc.nextAvailableDate?.slice(5)} • {doc.nextAvailableTime}
-                  </div>
-                </div>
-                <button className="btn btn-primary btn-sm" onClick={() => onSelectDoctor(doc)}>
-                  {t.bookBtn}
-                </button>
-              </div>
+      {/* All Rubrics Sheet Modal */}
+      {showAllRubrics && (
+        <div className="modal-backdrop" onClick={() => setShowAllRubrics(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <h3 style={{ fontSize: 18 }}>Все рубрики Sana</h3>
+              <button className="btn-secondary btn-sm" onClick={() => setShowAllRubrics(false)} style={{ padding: 6 }}>
+                <X size={17} />
+              </button>
             </div>
-          ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {[
+                { id: 'doctors', title: `Врачи города ${city}`, sub: 'Поиск по специальности и рейтингу', Icon: Stethoscope, auth: false },
+                { id: 'ai', title: 'Бэймакс AI', sub: 'Триаж симптомов и расшифровка анализов', Icon: Sparkles, auth: true },
+                { id: 'orders', title: 'Мои заказы и приёмы', sub: 'История визитов и защита от приписок', Icon: ClipboardList, auth: true },
+                { id: 'labs-results', title: 'Результаты анализов и PDF', sub: 'Кровь, моча, кал, слюна с QR-кодом', Icon: FlaskConical, auth: true },
+                { id: 'verify-qr', title: 'Проверка подлинности QR-справки', sub: 'Демо-проверка справки 075/у (SANA-CERT-2026B2)', Icon: QrCode, auth: false },
+              ].map(({ id, title, sub, Icon, auth }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="card other-list-item"
+                  onClick={() => {
+                    setShowAllRubrics(false);
+                    if (id === 'verify-qr') {
+                      onOpenVerifyQuick('SANA-CERT-2026B2');
+                    } else {
+                      onOpenTile(id, auth);
+                    }
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{ width: 38, height: 38, borderRadius: 11, background: 'var(--accent-soft)', color: 'var(--accent)', display: 'grid', placeItems: 'center' }}>
+                      <Icon size={18} />
+                    </div>
+                    <div style={{ textAlign: 'left' }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{sub}</div>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} color="var(--text-muted)" />
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

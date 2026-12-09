@@ -40,6 +40,10 @@ public class DoctorService {
     }
 
     public List<DoctorDto> listDoctors(String query, String specialty) {
+        return listDoctors(query, specialty, null, null);
+    }
+
+    public List<DoctorDto> listDoctors(String query, String specialty, String city, Long clinicId) {
         List<DoctorProfile> doctors;
         if (query != null && !query.isBlank()) {
             doctors = doctorProfileRepository.searchDoctors(query.trim());
@@ -47,6 +51,17 @@ public class DoctorService {
             doctors = doctorProfileRepository.findBySpecialtyIgnoreCaseOrderByRatingDesc(specialty.trim());
         } else {
             doctors = doctorProfileRepository.findByAvailableTrueOrderByRatingDesc();
+        }
+        if (city != null && !city.isBlank() && !"ALL".equalsIgnoreCase(city)) {
+            String targetCity = city.trim();
+            doctors = doctors.stream()
+                .filter(d -> d.getCity().equalsIgnoreCase(targetCity))
+                .toList();
+        }
+        if (clinicId != null) {
+            doctors = doctors.stream()
+                .filter(d -> d.getClinic() != null && clinicId.equals(d.getClinic().getId()))
+                .toList();
         }
         return doctors.stream().map(this::enrichWithNextSlot).toList();
     }

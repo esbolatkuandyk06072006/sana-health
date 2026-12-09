@@ -10,7 +10,9 @@ import com.sana.health.exception.SlotAlreadyBookedException;
 import com.sana.health.mapper.SanaMapper;
 import com.sana.health.repository.AppointmentRepository;
 import com.sana.health.repository.DoctorProfileRepository;
+import com.sana.health.repository.SupportTicketRepository;
 import com.sana.health.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,8 @@ public class AppointmentService {
     private final DoctorProfileRepository doctorProfileRepository;
     private final UserRepository userRepository;
     private final QueueRealtimeService queueRealtimeService;
+    private final WalletService walletService;
+    private final SupportTicketRepository supportTicketRepository;
     private final SanaMapper mapper;
 
     public AppointmentService(
@@ -32,12 +36,16 @@ public class AppointmentService {
         DoctorProfileRepository doctorProfileRepository,
         UserRepository userRepository,
         QueueRealtimeService queueRealtimeService,
+        WalletService walletService,
+        SupportTicketRepository supportTicketRepository,
         SanaMapper mapper
     ) {
         this.appointmentRepository = appointmentRepository;
         this.doctorProfileRepository = doctorProfileRepository;
         this.userRepository = userRepository;
         this.queueRealtimeService = queueRealtimeService;
+        this.walletService = walletService;
+        this.supportTicketRepository = supportTicketRepository;
         this.mapper = mapper;
     }
 
@@ -75,6 +83,18 @@ public class AppointmentService {
             appointment.setQueueTicket(formatTicket(doctor.getRoomNumber(), nextNum));
         } else {
             appointment.setStatus(AppointmentStatus.SCHEDULED);
+        }
+
+        // Optional Sana Wallet escrow payment (HOLD_PAYMENT until visit confirmed)
+        if (Boolean.TRUE.equals(req.payWithWallet()) && doctor.getConsultationFee() > 0) {
+            walletService.holdPayment(
+                patientId,
+                doctor.getConsultationFee(),
+                "Резерв оплаты приёма: " + doctor.getUser().getFullName() + " (" + req.appointmentDate() + ")",
+                "APPT-HOLD-" + doctor.getId() + "-" + System.currentTimeMillis()
+            );
+            appointment.setPaidAmount(doctor.getConsultationFee());
+            appointment.setPaymentStatus("HELD");
         }
 
         Appointment saved = appointmentRepository.saveAndFlush(appointment);
@@ -184,11 +204,81 @@ public class AppointmentService {
         Appointment appt = appointmentRepository.findById(appointmentId)
             .orElseThrow(() -> new ResourceNotFoundException("Запись не найдена."));
         if (role == Role.PATIENT && !appt.getPatient().getId().equals(requesterId)) {
-            throw new BadRequestException("Вы можете отменять только свои записи.");
+            throw new AccessDeniedException("Вы можете отменять только свои записи.");
         }
         appt.setStatus(AppointmentStatus.CANCELLED);
+        if ("HELD".equals(appt.getPaymentStatus()) && appt.getPaidAmount() > 0) {
+            walletService.refund(
+                appt.getPatient().getId(),
+                appt.getPaidAmount(),
+                "Возврат за отмену приёма: " + appt.getDoctor().getUser().getFullName(),
+                "APPT-REFUND-" + appt.getId()
+            );
+            appt.setPaymentStatus("REFUNDED");
+        }
         Appointment saved = appointmentRepository.saveAndFlush(appt);
         queueRealtimeService.broadcastQueueUpdate("APPOINTMENT_CANCELLED", saved, "Запись отменена");
+        return mapper.toAppointmentDto(saved);
+    }
+
+    @Transactional
+    public AppointmentDto confirmVisitByPatient(Long appointmentId, Long requesterId) {
+        Appointment appt = appointmentRepository.findById(appointmentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Запись не найдена."));
+        if (!appt.getPatient().getId().equals(requesterId)) {
+            throw new AccessDeniedException("Вы можете подтверждать только свои приёмы.");
+        }
+        appt.setVisitVerificationStatus("CONFIRMED_BY_PATIENT");
+        if ("HELD".equals(appt.getPaymentStatus()) && appt.getPaidAmount() > 0) {
+            walletService.confirmPayment(
+                requesterId,
+                appt.getPaidAmount(),
+                "Подтверждена оплата приёма: " + appt.getDoctor().getUser().getFullName(),
+                "APPT-CONFIRMED-" + appt.getId()
+            );
+            appt.setPaymentStatus("CONFIRMED");
+        }
+        Appointment saved = appointmentRepository.saveAndFlush(appt);
+        queueRealtimeService.notifyUser(
+            appt.getPatient(),
+            "Визит подтверждён",
+            "Спасибо! Вы подтвердили факт приёма у " + appt.getDoctor().getUser().getFullName() + ".",
+            "VISIT_CONFIRMED"
+        );
+        return mapper.toAppointmentDto(saved);
+    }
+
+    @Transactional
+    public AppointmentDto disputeVisitByPatient(Long appointmentId, Long requesterId, String reason) {
+        Appointment appt = appointmentRepository.findById(appointmentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Запись не найдена."));
+        if (!appt.getPatient().getId().equals(requesterId)) {
+            throw new AccessDeniedException("Вы можете оспаривать только свои приёмы.");
+        }
+        appt.setVisitVerificationStatus("DISPUTED_BY_PATIENT");
+        appt.setDisputeReason(reason != null ? reason.trim() : "Пациент сообщил, что не был на приёме");
+
+        if ("HELD".equals(appt.getPaymentStatus()) && appt.getPaidAmount() > 0) {
+            walletService.refund(
+                requesterId,
+                appt.getPaidAmount(),
+                "Возврат по жалобе (защита от приписок): " + appt.getDoctor().getUser().getFullName(),
+                "APPT-DISPUTE-" + appt.getId()
+            );
+            appt.setPaymentStatus("REFUNDED");
+        }
+        supportTicketRepository.save(new SupportTicket(
+            appt.getPatient(),
+            "Жалоба на фиктивный приём (Защита от приписок) #" + appt.getId(),
+            "Врач: " + appt.getDoctor().getUser().getFullName() + " (" + appt.getAppointmentDate() + "). Причина: " + appt.getDisputeReason()
+        ));
+        Appointment saved = appointmentRepository.saveAndFlush(appt);
+        queueRealtimeService.notifyUser(
+            appt.getPatient(),
+            "Жалоба принята (Защита от приписок)",
+            "Обращение по записи #" + appt.getId() + " зарегистрировано. Зарезервированные средства возвращены в Кошелёк.",
+            "VISIT_DISPUTED"
+        );
         return mapper.toAppointmentDto(saved);
     }
 

@@ -38,7 +38,11 @@ public final class ClinicalDtos {
         String languages,
         boolean available,
         String nextAvailableDate,
-        String nextAvailableTime
+        String nextAvailableTime,
+        String city,
+        Long clinicId,
+        String clinicName,
+        String clinicType
     ) {}
 
     public record TimeSlotDto(
@@ -52,8 +56,13 @@ public final class ClinicalDtos {
         @NotNull Long doctorId,
         @NotNull LocalDate appointmentDate,
         @NotNull LocalTime startTime,
-        String reason
-    ) {}
+        String reason,
+        Boolean payWithWallet
+    ) {
+        public CreateAppointmentRequest(Long doctorId, LocalDate appointmentDate, LocalTime startTime, String reason) {
+            this(doctorId, appointmentDate, startTime, reason, false);
+        }
+    }
 
     public record UpdateAppointmentStatusRequest(
         @NotNull AppointmentStatus status,
@@ -82,7 +91,11 @@ public final class ClinicalDtos {
         String reason,
         String doctorNotes,
         Long version,
-        Instant createdAt
+        Instant createdAt,
+        int paidAmount,
+        String paymentStatus,
+        String visitVerificationStatus,
+        String disputeReason
     ) {}
 
     public record AllergyDto(
@@ -109,7 +122,9 @@ public final class ClinicalDtos {
         String referenceRange,
         String status,
         LocalDate performedAt,
-        String doctorName
+        String doctorName,
+        String category,
+        String verificationCode
     ) {}
 
     public record CreateLabResultRequest(

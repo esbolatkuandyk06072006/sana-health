@@ -12,8 +12,13 @@ public final class AiDtos {
 
     public record AiChatRequest(
         @NotBlank String message,
-        String language
-    ) {}
+        String language,
+        String city
+    ) {
+        public AiChatRequest(String message, String language) {
+            this(message, language, null);
+        }
+    }
 
     public record AiRecommendedDoctorDto(
         Long doctorId,
@@ -26,7 +31,9 @@ public final class AiDtos {
         double rating,
         int consultationFee,
         String nextAvailableDate,
-        String nextAvailableTime
+        String nextAvailableTime,
+        String city,
+        String clinicName
     ) {}
 
     public record AiChatMessageDto(

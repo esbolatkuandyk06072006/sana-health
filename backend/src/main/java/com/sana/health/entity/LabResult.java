@@ -36,6 +36,12 @@ public class LabResult {
     @Column(length = 140)
     private String doctorName;
 
+    @Column(length = 32)
+    private String category = "BLOOD"; // BLOOD, URINE, STOOL, SALIVA, DIAGNOSTICS
+
+    @Column(length = 64)
+    private String verificationCode;
+
     public LabResult() {}
 
     public LabResult(MedicalRecord medicalRecord, String testName, String resultValue, String unit,
@@ -76,4 +82,10 @@ public class LabResult {
 
     public String getDoctorName() { return doctorName; }
     public void setDoctorName(String doctorName) { this.doctorName = doctorName; }
+
+    public String getCategory() { return category != null ? category : "BLOOD"; }
+    public void setCategory(String category) { this.category = category; }
+
+    public String getVerificationCode() { return verificationCode; }
+    public void setVerificationCode(String verificationCode) { this.verificationCode = verificationCode; }
 }

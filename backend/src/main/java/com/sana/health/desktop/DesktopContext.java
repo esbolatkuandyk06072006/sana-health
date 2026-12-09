@@ -23,8 +23,13 @@ public class DesktopContext {
     public final AdminService adminService;
     public final QueueRealtimeService queueRealtimeService;
     public final QrCodeGenerator qrCodeGenerator;
+    public final ClinicService clinicService;
+    public final WalletService walletService;
+    public final LabService labService;
+    public final EngagementService engagementService;
 
     private UserDto currentUser;
+    private String selectedCity = "Алматы";
 
     public DesktopContext(ConfigurableApplicationContext springContext) {
         this.springContext = springContext;
@@ -38,6 +43,20 @@ public class DesktopContext {
         this.adminService = springContext.getBean(AdminService.class);
         this.queueRealtimeService = springContext.getBean(QueueRealtimeService.class);
         this.qrCodeGenerator = springContext.getBean(QrCodeGenerator.class);
+        this.clinicService = springContext.getBean(ClinicService.class);
+        this.walletService = springContext.getBean(WalletService.class);
+        this.labService = springContext.getBean(LabService.class);
+        this.engagementService = springContext.getBean(EngagementService.class);
+    }
+
+    public String getSelectedCity() {
+        return selectedCity;
+    }
+
+    public void setSelectedCity(String selectedCity) {
+        if (selectedCity != null && !selectedCity.isBlank()) {
+            this.selectedCity = selectedCity;
+        }
     }
 
     public UserDto getCurrentUser() {

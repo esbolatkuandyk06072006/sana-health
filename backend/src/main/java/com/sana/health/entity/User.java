@@ -51,6 +51,18 @@ public class User {
     @Column(columnDefinition = "TEXT")
     private String backupCodes;
 
+    @Column(length = 80)
+    private String city = "Алматы";
+
+    @Column(length = 200)
+    private String attachedClinic = "Городская поликлиника №4";
+
+    @Column(length = 40)
+    private String osmsStatus = "ЗАСТРАХОВАН";
+
+    @Column(columnDefinition = "TEXT")
+    private String familyMembersJson;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -106,6 +118,18 @@ public class User {
 
     public String getBackupCodes() { return backupCodes; }
     public void setBackupCodes(String backupCodes) { this.backupCodes = backupCodes; }
+
+    public String getCity() { return city != null ? city : "Алматы"; }
+    public void setCity(String city) { this.city = city; }
+
+    public String getAttachedClinic() { return attachedClinic != null ? attachedClinic : "Городская поликлиника №4"; }
+    public void setAttachedClinic(String attachedClinic) { this.attachedClinic = attachedClinic; }
+
+    public String getOsmsStatus() { return osmsStatus != null ? osmsStatus : "ЗАСТРАХОВАН"; }
+    public void setOsmsStatus(String osmsStatus) { this.osmsStatus = osmsStatus; }
+
+    public String getFamilyMembersJson() { return familyMembersJson; }
+    public void setFamilyMembersJson(String familyMembersJson) { this.familyMembersJson = familyMembersJson; }
 
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }

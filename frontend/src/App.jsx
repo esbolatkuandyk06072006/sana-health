@@ -3,16 +3,18 @@ import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import {
   Home,
-  Stethoscope,
-  Sparkles,
   FileHeart,
-  Settings,
-  Bell,
-  Radio,
+  Heart,
   ClipboardList,
+  MoreHorizontal,
+  MapPin,
+  LogIn,
+  Wallet,
+  Bell,
   ShieldCheck,
-  Pill,
+  Stethoscope,
   X,
+  LocateFixed,
 } from 'lucide-react';
 import { apiFetch, getStoredToken, setStoredToken } from './lib/api';
 import { TRANSLATIONS } from './lib/i18n';
@@ -30,7 +32,15 @@ import { SanaAiView } from './views/SanaAiView';
 import { EmrView } from './views/EmrView';
 import { DoctorWorkspaceView } from './views/DoctorWorkspaceView';
 import { AdminView } from './views/AdminView';
-import { SettingsView } from './views/SettingsView';
+import { ClinicsView } from './views/ClinicsView';
+import { LabsView } from './views/LabsView';
+import { WalletView } from './views/WalletView';
+import { OrdersView } from './views/OrdersView';
+import { FavoritesView } from './views/FavoritesView';
+import { MessengerView } from './views/MessengerView';
+import { OtherView } from './views/OtherView';
+
+const CITIES = ['Алматы', 'Астана', 'Шымкент', 'Тараз', 'Караганда', 'Актобе'];
 
 function parseVerifyCodeFromUrl() {
   const match = window.location.pathname.match(/^\/verify\/([^/]+)$/);
@@ -40,9 +50,22 @@ function parseVerifyCodeFromUrl() {
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('sana_theme') || 'light');
   const [lang, setLang] = useState(() => localStorage.getItem('sana_lang') || 'ru');
+  const [city, setCity] = useState(() => localStorage.getItem('sana_city') || 'Алматы');
+  const [festiveMode, setFestiveMode] = useState(() => localStorage.getItem('sana_festive') !== 'false');
+  const [accessibilityLarge, setAccessibilityLarge] = useState(() => localStorage.getItem('sana_a11y') === 'large');
+
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
+
+  // Navigation screen state
   const [tab, setTab] = useState('home');
+  const [otherSubPage, setOtherSubPage] = useState(null);
+  const [labsInitialSubTab, setLabsInitialSubTab] = useState('order');
+  const [labsPreselectedClinic, setLabsPreselectedClinic] = useState(null);
+  const [showCityModal, setShowCityModal] = useState(false);
+
   const [verifyCode, setVerifyCode] = useState(() => parseVerifyCodeFromUrl());
   const [showSplash, setShowSplash] = useState(() => {
     if (parseVerifyCodeFromUrl()) return false;
@@ -57,6 +80,8 @@ export default function App() {
   const [appointments, setAppointments] = useState([]);
   const [liveQueue, setLiveQueue] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [favorites, setFavorites] = useState([]);
+  const [wallet, setWallet] = useState(null);
   const [wsConnected, setWsConnected] = useState(false);
 
   const [doctorSearchQuery, setDoctorSearchQuery] = useState('');
@@ -84,6 +109,19 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
+    localStorage.setItem('sana_city', city);
+  }, [city]);
+
+  useEffect(() => {
+    localStorage.setItem('sana_festive', festiveMode ? 'true' : 'false');
+  }, [festiveMode]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-accessibility', accessibilityLarge ? 'large' : 'normal');
+    localStorage.setItem('sana_a11y', accessibilityLarge ? 'large' : 'normal');
+  }, [accessibilityLarge]);
+
+  useEffect(() => {
     const onPop = () => setVerifyCode(parseVerifyCodeFromUrl());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -99,28 +137,32 @@ export default function App() {
     setVerifyCode(null);
   };
 
-  const refreshPublicData = useCallback(async () => {
+  const refreshPublicData = useCallback(async (targetCity = city) => {
     const [docs, queue] = await Promise.all([
-      apiFetch('/doctors'),
+      apiFetch(`/doctors?city=${encodeURIComponent(targetCity)}`),
       apiFetch('/queue/live'),
     ]);
     setDoctors(docs || []);
     setLiveQueue(queue || []);
-  }, []);
+  }, [city]);
 
   const refreshPrivateData = useCallback(async () => {
     if (!getStoredToken()) return;
-    const [appts, notifs] = await Promise.all([
-      apiFetch('/appointments/my'),
-      apiFetch('/queue/notifications'),
+    const [appts, notifs, favs, w] = await Promise.all([
+      apiFetch('/appointments/my').catch(() => []),
+      apiFetch('/queue/notifications').catch(() => []),
+      apiFetch('/favorites').catch(() => []),
+      apiFetch('/wallet').catch(() => null),
     ]);
     setAppointments(appts || []);
     setNotifications(notifs || []);
+    setFavorites(favs || []);
+    setWallet(w);
   }, []);
 
-  // Bootstrap session: restore saved JWT only — no anonymous auto-login (mandatory AuthScreen gate)
+  // Bootstrap session cleanly — guest mode allowed if no saved JWT!
   useEffect(() => {
-    refreshPublicData().catch(() => {});
+    refreshPublicData(city).catch(() => {});
 
     const initAuth = async () => {
       try {
@@ -129,8 +171,6 @@ export default function App() {
           try {
             const me = await apiFetch('/auth/me');
             setUser(me);
-            if (me.role === 'DOCTOR') setTab('reception');
-            else if (me.role === 'ADMIN') setTab('admin');
             await refreshPrivateData();
             return;
           } catch {
@@ -142,482 +182,649 @@ export default function App() {
       }
     };
     initAuth();
-  }, [refreshPublicData, refreshPrivateData]);
+  }, []);
 
-  // Real-time STOMP WebSocket connection for Live Queue & Instant Notifications
+  useEffect(() => {
+    refreshPublicData(city).catch(() => {});
+  }, [city, refreshPublicData]);
+
+  // Real-time STOMP WebSocket connection
   useEffect(() => {
     const client = new Client({
       webSocketFactory: () => new SockJS('/ws'),
       reconnectDelay: 4000,
       onConnect: () => {
         setWsConnected(true);
-        client.subscribe('/topic/queue', (msg) => {
-          try {
-            const event = JSON.parse(msg.body);
-            refreshPublicData().catch(() => {});
-            refreshPrivateData().catch(() => {});
-            if (event.eventType === 'PATIENT_CALLED' && user && event.patientId === user.id) {
-              showToast('Вас приглашает врач!', event.message);
-            }
-          } catch {}
+        client.subscribe('/topic/queue', () => {
+          refreshPublicData(city).catch(() => {});
+          refreshPrivateData().catch(() => {});
         });
-
-        if (user) {
-          client.subscribe(`/topic/notifications/${user.id}`, (msg) => {
+        if (user?.id) {
+          client.subscribe(`/topic/notifications/${user.id}`, (frame) => {
             try {
-              const notif = JSON.parse(msg.body);
-              setNotifications((prev) => [notif, ...prev]);
-              showToast(notif.title, notif.message);
+              const evt = JSON.parse(frame.body);
+              showToast(evt.title || 'Уведомление Sana', evt.message || '');
               refreshPrivateData().catch(() => {});
-            } catch {}
+            } catch {
+              refreshPrivateData().catch(() => {});
+            }
           });
         }
       },
       onDisconnect: () => setWsConnected(false),
-      onStompError: () => setWsConnected(false),
     });
-
     client.activate();
     return () => {
       client.deactivate();
     };
-  }, [user, refreshPublicData, refreshPrivateData, showToast]);
+  }, [user?.id, city, refreshPublicData, refreshPrivateData, showToast]);
 
-  const handleAuthSuccess = async (res) => {
-    sessionStorage.removeItem('sana_logged_out');
-    setStoredToken(res.accessToken);
-    setUser(res.user);
-    if (res.user.role === 'DOCTOR') setTab('reception');
-    else if (res.user.role === 'ADMIN') setTab('admin');
-    else setTab('home');
-    await Promise.all([refreshPublicData(), refreshPrivateData()]);
-    showToast('Добро пожаловать!', `${res.user.fullName} (${res.user.role})`);
+  const requireAuth = useCallback((afterLoginCallback = null) => {
+    setPendingAction(() => afterLoginCallback);
+    setShowAuthModal(true);
+  }, []);
+
+  const handleAuthenticated = async (loggedInUser) => {
+    setUser(loggedInUser);
+    setShowAuthModal(false);
+    await refreshPrivateData();
+    await refreshPublicData(city);
+    showToast('Добро пожаловать в Sana', `${loggedInUser.fullName} · Вход выполнен`);
+    if (pendingAction) {
+      const fn = pendingAction;
+      setPendingAction(null);
+      fn();
+    } else if (loggedInUser.role === 'DOCTOR') {
+      setTab('reception');
+    } else if (loggedInUser.role === 'ADMIN') {
+      setTab('admin');
+    }
   };
 
   const handleLogout = () => {
-    sessionStorage.setItem('sana_logged_out', '1');
     setStoredToken(null);
     setUser(null);
     setAppointments([]);
     setNotifications([]);
+    setFavorites([]);
+    setWallet(null);
     setTab('home');
-    showToast('Вы вышли', 'Сессия завершена.');
+    setOtherSubPage(null);
+    showToast('Вы вышли из аккаунта', 'Включён гостевой режим.');
   };
 
-  const handleOneClickBook = async (aiDoc) => {
-    if (!user) {
-      setTab('settings');
+  const handleToggleFavorite = async (itemType, itemId, title, subtitle) => {
+    if (!user) return requireAuth();
+    const existing = favorites.find((f) => f.itemType === itemType && f.itemId === itemId);
+    try {
+      if (existing) {
+        await apiFetch(`/favorites/${existing.id}`, { method: 'DELETE' });
+        setFavorites((prev) => prev.filter((f) => f.id !== existing.id));
+        showToast('Удалено из избранного', title);
+      } else {
+        const added = await apiFetch('/favorites', {
+          method: 'POST',
+          body: { itemType, itemId, title, subtitle },
+        });
+        setFavorites((prev) => [added, ...prev]);
+        showToast('Добавлено в избранное', title);
+      }
+    } catch (e) {
+      showToast('Ошибка', e.message);
+    }
+  };
+
+  const handleRemoveFavorite = async (id) => {
+    try {
+      await apiFetch(`/favorites/${id}`, { method: 'DELETE' });
+      setFavorites((prev) => prev.filter((f) => f.id !== id));
+    } catch (e) {
+      showToast('Ошибка', e.message);
+    }
+  };
+
+  const handleOpenTile = (tileId, needsAuth = false) => {
+    const navigate = () => {
+      setOtherSubPage(null);
+      if (tileId === 'profile') {
+        setOtherSubPage('profile');
+        setTab('other');
+      } else if (tileId === 'labs-results') {
+        setLabsInitialSubTab('results');
+        setTab('labs');
+      } else if (tileId === 'labs') {
+        setLabsInitialSubTab('order');
+        setLabsPreselectedClinic(null);
+        setTab('labs');
+      } else {
+        setTab(tileId);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    if (needsAuth && !user) {
+      requireAuth(navigate);
+    } else {
+      navigate();
+    }
+  };
+
+  const handleAutoDetectCity = () => {
+    if (!navigator.geolocation) {
+      setCity('Алматы');
+      setShowCityModal(false);
+      showToast('Город определён', 'Выбран город Алматы');
       return;
     }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        let detected = 'Алматы';
+        if (latitude > 50.5) detected = 'Астана';
+        else if (latitude > 49.0 && longitude > 71.0) detected = 'Караганда';
+        else if (longitude < 60.0) detected = 'Актобе';
+        else if (longitude < 70.3 && latitude < 43.0) detected = 'Шымкент';
+        else if (longitude >= 70.3 && longitude <= 72.5 && latitude < 44.0) detected = 'Тараз';
+        setCity(detected);
+        setShowCityModal(false);
+        showToast('Город определён автоматически', `Выбран г. ${detected}`);
+      },
+      () => {
+        setCity('Тараз');
+        setShowCityModal(false);
+        showToast('Автоопределение города', 'Установлен г. Тараз (вы можете выбрать любой город вручную).');
+      },
+      { timeout: 3500 }
+    );
+  };
+
+  const handleOneClickAiBook = async (recDoctor) => {
+    if (!user) return requireAuth();
     try {
       const appt = await apiFetch('/appointments', {
         method: 'POST',
         body: {
-          doctorId: aiDoc.doctorId,
-          appointmentDate: aiDoc.nextAvailableDate,
-          startTime: `${aiDoc.nextAvailableTime}:00`,
-          reason: 'Запись по рекомендации Sana AI',
+          doctorId: recDoctor.doctorId,
+          appointmentDate: recDoctor.nextAvailableDate,
+          startTime: `${recDoctor.nextAvailableTime}:00`,
+          reason: 'Запись по рекомендации Бэймакса AI',
+          payWithWallet: true,
         },
       });
-      await Promise.all([refreshPublicData(), refreshPrivateData()]);
-      showToast(
-        'Запись оформлена в 1 клик!',
-        `${appt.doctorName} • ${appt.appointmentDate} в ${appt.startTime?.slice(0, 5)}${appt.queueTicket ? ` • Талон ${appt.queueTicket}` : ''}`
-      );
-      setTab('home');
-    } catch (err) {
-      showToast('Не удалось записаться', err.message);
+      showToast('Запись оформлена!', `${recDoctor.fullName} · ${appt.appointmentDate} в ${String(appt.startTime).slice(0, 5)}`);
+      await refreshPrivateData();
+      setTab('orders');
+    } catch (e) {
+      showToast('Ошибка записи', e.message);
     }
   };
 
-  const handleCheckIn = async (id) => {
-    try {
-      const appt = await apiFetch(`/appointments/${id}/check-in`, { method: 'POST' });
-      await Promise.all([refreshPublicData(), refreshPrivateData()]);
-      showToast('Вы в живой очереди!', `Ваш талон: ${appt.queueTicket}`);
-    } catch (err) {
-      showToast('Ошибка', err.message);
-    }
-  };
+  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
-  const handleCancelAppointment = async (id) => {
-    try {
-      await apiFetch(`/appointments/${id}/cancel`, { method: 'POST' });
-      await Promise.all([refreshPublicData(), refreshPrivateData()]);
-      showToast('Запись отменена', 'Слот снова доступен в расписании.');
-    } catch (err) {
-      showToast('Ошибка', err.message);
-    }
-  };
-
-  const handleCallPatient = async (id) => {
-    try {
-      const appt = await apiFetch(`/appointments/${id}/call`, { method: 'POST' });
-      await Promise.all([refreshPublicData(), refreshPrivateData()]);
-      showToast('Пациент приглашён!', `Талон ${appt.queueTicket} вызван в каб. ${appt.roomNumber} (WebSocket отправлен).`);
-    } catch (err) {
-      showToast('Ошибка', err.message);
-    }
-  };
-
-  const handleCompleteAppointment = async (id) => {
-    try {
-      await apiFetch(`/appointments/${id}/status`, {
-        method: 'PATCH',
-        body: { status: 'COMPLETED', doctorNotes: 'Осмотр проведён, рекомендации выданы.' },
-      });
-      await Promise.all([refreshPublicData(), refreshPrivateData()]);
-      showToast('Приём завершён', 'История визита сохранена в медкарте пациента.');
-    } catch (err) {
-      showToast('Ошибка', err.message);
-    }
-  };
-
-  const unreadCount = useMemo(() => notifications.filter((n) => !n.readFlag).length, [notifications]);
-
-  // Role-adaptive bottom navigation tabs (always 5 slots with central Sana AI button)
-  const navItems = useMemo(() => {
-    if (user?.role === 'DOCTOR') {
-      return [
-        { id: 'reception', label: t.navReception, icon: ClipboardList },
-        { id: 'queue', label: t.navQueue, icon: Radio },
-        { id: 'ai', label: t.navAi, icon: Sparkles, isAi: true },
-        { id: 'prescriptions', label: t.navRx, icon: Pill },
-        { id: 'settings', label: t.navSettings, icon: Settings },
-      ];
-    }
-    if (user?.role === 'ADMIN') {
-      return [
-        { id: 'admin', label: t.navAdmin, icon: ShieldCheck },
-        { id: 'queue', label: t.navQueue, icon: Radio },
-        { id: 'ai', label: t.navAi, icon: Sparkles, isAi: true },
-        { id: 'doctors', label: t.navDoctors, icon: Stethoscope },
-        { id: 'settings', label: t.navSettings, icon: Settings },
-      ];
-    }
-    return [
-      { id: 'home', label: t.navHome, icon: Home },
-      { id: 'doctors', label: t.navDoctors, icon: Stethoscope },
-      { id: 'ai', label: t.navAi, icon: Sparkles, isAi: true },
-      { id: 'emr', label: t.navEmr, icon: FileHeart },
-      { id: 'settings', label: t.navSettings, icon: Settings },
-    ];
-  }, [user, t]);
-
+  // 1. Public QR Document Verification Page
   if (verifyCode) {
-    return (
-      <>
-        <div className="ambient-canvas">
-          <div className="ambient-orb ambient-orb-1" />
-          <div className="ambient-orb ambient-orb-2" />
-        </div>
-        <div className="app-shell">
-          <VerifyPage code={verifyCode} onBack={closeVerify} />
-        </div>
-      </>
-    );
+    return <VerifyPage code={verifyCode} onBack={closeVerify} />;
   }
 
+  // 2. Splash Screen
   if (showSplash) {
-    return <SplashScreen subtitle={t.brandSub} onFinish={() => setShowSplash(false)} />;
-  }
-
-  if (!authReady) {
     return (
-      <div className="ambient-canvas">
-        <div className="ambient-orb ambient-orb-1" />
-        <div className="ambient-orb ambient-orb-2" />
-      </div>
+      <SplashScreen
+        onFinish={() => {
+          try {
+            sessionStorage.setItem('sana_splash_seen', '1');
+          } catch {}
+          setShowSplash(false);
+        }}
+      />
     );
   }
 
-  if (!user) {
-    return (
-      <>
-        <div className="ambient-canvas">
-          <div className="ambient-orb ambient-orb-1" />
-          <div className="ambient-orb ambient-orb-2" />
-        </div>
-        <AuthScreen
-          t={t}
-          lang={lang}
-          setLang={setLang}
-          theme={theme}
-          setTheme={setTheme}
-          onAuthSuccess={handleAuthSuccess}
-        />
-      </>
-    );
-  }
+  // Bottom/Desktop 5-tab navigation (DamuMed structure + Doctor/Admin tabs)
+  const navItems = [
+    { id: 'home', label: 'Главная', Icon: Home, auth: false },
+    { id: 'emr', label: 'Мои данные', Icon: FileHeart, auth: true },
+    { id: 'favorites', label: 'Избранное', Icon: Heart, auth: true },
+    { id: 'orders', label: 'Заказы', Icon: ClipboardList, auth: true },
+    { id: 'other', label: 'Другое', Icon: MoreHorizontal, auth: false },
+  ];
+
+  const activeNavId = ['paid-clinics', 'my-polyclinic', 'osms', 'labs', 'messenger', 'wallet', 'doctors', 'ai'].includes(tab)
+    ? 'home'
+    : tab;
 
   return (
-    <>
-      {/* Subtle GPU Breathing Ambient Background */}
-      <div className="ambient-canvas">
-        <div className="ambient-orb ambient-orb-1" />
-        <div className="ambient-orb ambient-orb-2" />
-      </div>
+    <div className="app-shell">
+      {/* Optional Festive Garland Top Strip */}
+      {festiveMode && (
+        <div className="festive-garland" aria-hidden="true">
+          {Array.from({ length: 18 }).map((_, i) => (
+            <span key={i} className={`garland-bulb bulb-${i % 4}`} />
+          ))}
+        </div>
+      )}
 
-      <div className="app-shell">
-        {/* Clean Minimal Compact Header — No Burger Menu */}
-        <header className="app-header">
-          <div className="app-header-inner">
-            <button
-              onClick={() => setTab(user?.role === 'DOCTOR' ? 'reception' : user?.role === 'ADMIN' ? 'admin' : 'home')}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}
-            >
-              <SanaLogo size={34} />
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="brand-font" style={{ fontWeight: 800, fontSize: 18, letterSpacing: '-0.03em' }}>
-                    Sana
+      {/* Clean DamuMed-inspired Top Header Bar */}
+      <header className="damu-topbar">
+        <div className="damu-topbar-inner">
+          {/* Left: Login Button (Guest) OR Avatar + Wallet Balance */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            {!user ? (
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={() => requireAuth()}
+                style={{ borderRadius: 999, padding: '8px 14px' }}
+              >
+                <LogIn size={15} /> Войти
+              </button>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenTile('profile', true)}
+                  className="btn-secondary btn-sm"
+                  style={{ borderRadius: 999, padding: '4px 10px 4px 5px', gap: 7 }}
+                >
+                  <Avatar src={user.avatarUrl} name={user.fullName} size={26} />
+                  <span style={{ fontWeight: 700, fontSize: 12.5, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {user.fullName.split(' ')[0]}
                   </span>
-                  {wsConnected && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: 'var(--accent)', padding: '2px 7px', borderRadius: 999, background: 'var(--accent-soft)' }}>
-                      <span className="live-dot" style={{ width: 6, height: 6 }} />
-                      {t.liveConnected}
-                    </span>
-                  )}
-                </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: -1 }}>{t.brandSub}</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenTile('wallet', true)}
+                  className="btn-secondary btn-sm"
+                  style={{ borderRadius: 999, padding: '6px 10px', color: 'var(--accent)', fontWeight: 700, fontSize: 12.5 }}
+                >
+                  <Wallet size={14} /> {(wallet?.balance ?? 50000).toLocaleString()} ₸
+                </button>
               </div>
-            </button>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                onClick={() => setShowNotifModal(true)}
-                aria-label="Live queue & notifications"
-                style={{
-                  position: 'relative',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '8px 12px',
-                  borderRadius: 14,
-                  background: 'var(--surface-subtle)',
-                  border: '1px solid var(--border)',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                }}
-              >
-                <Bell size={16} color="var(--text)" />
-                <span style={{ color: 'var(--text-secondary)' }}>{liveQueue.length}</span>
-                {unreadCount > 0 && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: -4,
-                      right: -4,
-                      minWidth: 18,
-                      height: 18,
-                      borderRadius: 999,
-                      background: 'var(--danger)',
-                      color: '#fff',
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '0 4px',
-                    }}
-                  >
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => setTab('settings')}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 2, borderRadius: 14 }}
-                title={user ? user.fullName : 'Войти'}
-              >
-                <Avatar src={user?.avatarUrl} name={user?.fullName || 'Guest'} size={36} />
-              </button>
-            </div>
+            )}
           </div>
-        </header>
 
-        {/* Live Toast Banner */}
-        {toast && (
-          <div className="toast-banner">
-            <div style={{ width: 10, height: 10, borderRadius: 99, background: 'var(--accent)', marginTop: 5, flexShrink: 0 }} />
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{toast.title}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>{toast.message}</div>
-            </div>
-            <button onClick={() => setToast(null)} style={{ color: 'var(--text-muted)' }}>
-              <X size={16} />
+          {/* Center: Sana Logo */}
+          <button
+            type="button"
+            onClick={() => setTab('home')}
+            style={{ background: 'none', border: 'none', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', padding: 0 }}
+          >
+            <SanaLogo size={30} />
+            <span className="brand-font" style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)' }}>Sana</span>
+          </button>
+
+          {/* Right: City Selector + Notifications */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => setShowCityModal(true)}
+              style={{ borderRadius: 999, padding: '7px 11px', fontSize: 12.5, fontWeight: 700 }}
+            >
+              <MapPin size={14} color="var(--accent)" /> {city}
             </button>
+            {user && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => setShowNotifModal(true)}
+                style={{ borderRadius: 999, padding: 8, position: 'relative' }}
+                title="Уведомления"
+              >
+                <Bell size={16} />
+                {unreadCount > 0 && <span className="notif-dot">{unreadCount}</span>}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Role quick switcher bar for Doctor / Admin */}
+        {user && (user.role === 'DOCTOR' || user.role === 'ADMIN') && (
+          <div style={{ maxWidth: 1080, margin: '0 auto', padding: '6px 16px 0', display: 'flex', gap: 8 }}>
+            <button className={tab === 'home' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} onClick={() => setTab('home')}>
+              <Home size={13} /> Пациентский экран
+            </button>
+            {user.role === 'DOCTOR' && (
+              <button className={tab === 'reception' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} onClick={() => setTab('reception')}>
+                <Stethoscope size={13} /> Кабинет врача
+              </button>
+            )}
+            {user.role === 'ADMIN' && (
+              <button className={tab === 'admin' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} onClick={() => setTab('admin')}>
+                <ShieldCheck size={13} /> Админ-панель
+              </button>
+            )}
           </div>
         )}
+      </header>
 
-        {/* Main Screen Container (padded bottom for dock) */}
-        <main className="app-main">
-          {tab === 'home' && (
-            <HomeView
-              t={t}
-              lang={lang}
-              user={user}
-              doctors={doctors}
-              appointments={appointments}
-              liveQueue={liveQueue}
-              onSearchDoctors={(q) => {
-                setDoctorSearchQuery(q);
-                setTab('doctors');
-              }}
-              onAskAi={(prompt) => {
-                setAiInitialPrompt(prompt);
-                setTab('ai');
-              }}
-              onSelectDoctor={setBookingDoctor}
-              onCheckIn={handleCheckIn}
-              onCancelAppointment={handleCancelAppointment}
-              onGoDoctors={() => setTab('doctors')}
-              onGoEmr={() => setTab('emr')}
-            />
-          )}
+      {/* Main Content Area with generous bottom padding so Baymax & Dock NEVER overlap buttons */}
+      <main className="main-container" style={{ paddingBottom: 140 }}>
+        {!authReady ? (
+          <div className="card" style={{ padding: 36, textAlign: 'center', color: 'var(--text-muted)' }}>
+            Загрузка Sana — Умная клиника...
+          </div>
+        ) : (
+          <>
+            {tab === 'home' && (
+              <HomeView
+                city={city}
+                user={user}
+                appointments={appointments}
+                notifications={notifications}
+                onOpenTile={handleOpenTile}
+                onOpenVerifyQuick={openVerify}
+              />
+            )}
 
-          {tab === 'doctors' && (
-            <DoctorsView
-              t={t}
-              lang={lang}
-              doctors={doctors}
-              initialQuery={doctorSearchQuery}
-              onSelectDoctor={setBookingDoctor}
-            />
-          )}
+            {tab === 'paid-clinics' && (
+              <ClinicsView
+                city={city}
+                mode="PAID"
+                user={user}
+                lang={lang}
+                favorites={favorites}
+                onToggleFavorite={handleToggleFavorite}
+                onBookDoctor={(doc) => setBookingDoctor(doc)}
+                onOpenLabs={(clinic) => {
+                  setLabsPreselectedClinic(clinic);
+                  setLabsInitialSubTab('order');
+                  setTab('labs');
+                }}
+                onBack={() => setTab('home')}
+                onRequireAuth={() => requireAuth()}
+              />
+            )}
 
-          {tab === 'ai' && (
-            <SanaAiView
-              t={t}
-              lang={lang}
-              user={user}
-              initialPrompt={aiInitialPrompt}
-              onClearInitialPrompt={() => setAiInitialPrompt('')}
-              onOneClickBook={handleOneClickBook}
-              onRequireAuth={() => setTab('settings')}
-            />
-          )}
+            {tab === 'my-polyclinic' && (
+              <ClinicsView
+                city={city}
+                mode="FREE_OSMS"
+                user={user}
+                lang={lang}
+                favorites={favorites}
+                onToggleFavorite={handleToggleFavorite}
+                onBookDoctor={(doc) => setBookingDoctor(doc)}
+                onOpenLabs={(clinic) => {
+                  setLabsPreselectedClinic(clinic);
+                  setLabsInitialSubTab('order');
+                  setTab('labs');
+                }}
+                onBack={() => setTab('home')}
+                onRequireAuth={() => requireAuth()}
+              />
+            )}
 
-          {tab === 'emr' && (
-            <EmrView
-              t={t}
-              user={user}
-              appointments={appointments}
-              onOpenVerify={openVerify}
-              onNotify={showToast}
-              onRequireAuth={() => setTab('settings')}
-            />
-          )}
+            {tab === 'osms' && (
+              <ClinicsView
+                city={city}
+                mode="OSMS_INFO"
+                user={user}
+                lang={lang}
+                onBack={() => setTab('home')}
+                onRequireAuth={() => requireAuth()}
+              />
+            )}
 
-          {(tab === 'reception' || tab === 'queue' || tab === 'prescriptions') && (
-            <DoctorWorkspaceView
-              mode={tab}
-              t={t}
-              appointments={appointments}
-              liveQueue={liveQueue}
-              onCallPatient={handleCallPatient}
-              onCompleteAppointment={handleCompleteAppointment}
-              onOpenVerify={openVerify}
-              onNotify={showToast}
-            />
-          )}
+            {tab === 'labs' && (
+              <LabsView
+                city={city}
+                user={user}
+                initialSubTab={labsInitialSubTab}
+                preselectedClinic={labsPreselectedClinic}
+                walletBalance={wallet?.balance ?? null}
+                favorites={favorites}
+                onToggleFavorite={handleToggleFavorite}
+                onOrderCreated={() => refreshPrivateData()}
+                onAskBaymax={(prompt) => {
+                  setAiInitialPrompt(prompt);
+                  handleOpenTile('ai', true);
+                }}
+                onRequireAuth={() => requireAuth()}
+                onBack={() => setTab('home')}
+                showToast={showToast}
+              />
+            )}
 
-          {tab === 'admin' && <AdminView onOpenVerify={openVerify} />}
+            {tab === 'wallet' && user && (
+              <WalletView
+                onWalletUpdated={(w) => setWallet(w)}
+                onBack={() => setTab('home')}
+                showToast={showToast}
+              />
+            )}
 
-          {tab === 'settings' && (
-            <SettingsView
-              t={t}
-              theme={theme}
-              setTheme={setTheme}
-              lang={lang}
-              setLang={setLang}
-              user={user}
-              onAuthSuccess={handleAuthSuccess}
-              onLogout={handleLogout}
-              onProfileUpdated={(u) => setUser(u)}
-              onNotify={showToast}
-            />
-          )}
-        </main>
+            {tab === 'orders' && user && (
+              <OrdersView
+                appointments={appointments}
+                onRefresh={refreshPrivateData}
+                showToast={showToast}
+              />
+            )}
 
-        {/* Floating Talking Baymax Medical Assistant */}
+            {tab === 'favorites' && user && (
+              <FavoritesView
+                favorites={favorites}
+                onRemove={handleRemoveFavorite}
+                onOpenItem={(item) => {
+                  if (item.itemType === 'CLINIC') setTab('paid-clinics');
+                  else if (item.itemType === 'LAB_TEST') setTab('labs');
+                  else setTab('doctors');
+                }}
+              />
+            )}
+
+            {tab === 'messenger' && user && (
+              <MessengerView onBack={() => setTab('home')} />
+            )}
+
+            {tab === 'doctors' && (
+              <DoctorsView
+                t={t}
+                lang={lang}
+                doctors={doctors}
+                initialQuery={doctorSearchQuery}
+                onClearInitialQuery={() => setDoctorSearchQuery('')}
+                onSelectDoctor={(doc) => {
+                  if (!user) return requireAuth(() => setBookingDoctor(doc));
+                  setBookingDoctor(doc);
+                }}
+              />
+            )}
+
+            {tab === 'ai' && user && (
+              <SanaAiView
+                t={t}
+                lang={lang}
+                city={city}
+                user={user}
+                initialPrompt={aiInitialPrompt}
+                onClearInitialPrompt={() => setAiInitialPrompt('')}
+                onOneClickBook={handleOneClickAiBook}
+                onRequireAuth={() => requireAuth()}
+              />
+            )}
+
+            {tab === 'emr' && user && (
+              <EmrView
+                t={t}
+                user={user}
+                onOpenVerify={openVerify}
+                onRequireAuth={() => requireAuth()}
+              />
+            )}
+
+            {tab === 'reception' && user && (
+              <DoctorWorkspaceView
+                t={t}
+                user={user}
+                onRefreshAll={() => {
+                  refreshPublicData(city);
+                  refreshPrivateData();
+                }}
+                showToast={showToast}
+              />
+            )}
+
+            {tab === 'admin' && user && (
+              <AdminView t={t} onOpenVerify={openVerify} />
+            )}
+
+            {tab === 'other' && (
+              <OtherView
+                user={user}
+                city={city}
+                onChangeCity={setCity}
+                theme={theme}
+                onChangeTheme={setTheme}
+                lang={lang}
+                onChangeLang={setLang}
+                festiveMode={festiveMode}
+                onToggleFestive={() => setFestiveMode((v) => !v)}
+                accessibilityLarge={accessibilityLarge}
+                onToggleAccessibility={() => setAccessibilityLarge((v) => !v)}
+                notifications={notifications}
+                onRequireAuth={requireAuth}
+                onLogout={handleLogout}
+                onUserUpdated={(p) => setUser((prev) => (prev ? { ...prev, fullName: p.fullName, phone: p.phone } : prev))}
+                showToast={showToast}
+                initialSubPage={otherSubPage}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Bottom Floating Navigation Dock (5 DamuMed-style Tabs) */}
+      <nav className="bottom-dock" aria-label="Основная навигация">
+        {navItems.map(({ id, label, Icon, auth }) => {
+          const active = activeNavId === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`dock-item ${active ? 'active' : ''}`}
+              onClick={() => handleOpenTile(id, auth)}
+            >
+              <Icon size={20} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Floating Talking Baymax Mascot (always visible except on AI tab & Auth Modal) */}
+      {!showAuthModal && tab !== 'ai' && (
         <BaymaxMascot
           tab={tab}
           userRole={user?.role}
           lang={lang}
-          hidden={tab === 'ai'}
-          onOpenAi={() => setTab('ai')}
+          onOpenAi={() => handleOpenTile('ai', true)}
         />
+      )}
 
-        {/* Floating Translucent Bottom Navigation Dock */}
-        <nav className="bottom-dock-wrap" aria-label="Main navigation">
-          <div className="bottom-dock">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              if (item.isAi) {
-                return (
-                  <button
-                    key={item.id}
-                    className={`dock-ai-btn ${active ? 'active' : ''}`}
-                    onClick={() => setTab(item.id)}
-                  >
-                    <Icon size={19} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              }
-              return (
-                <button
-                  key={item.id}
-                  className={`dock-item ${active ? 'active' : ''}`}
-                  onClick={() => setTab(item.id)}
-                >
-                  <Icon size={19} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+      {/* Auth Gate Modal Overlay (2-step IIN Registration + Login with 2FA + Demo Quick Login) */}
+      {showAuthModal && (
+        <div className="modal-backdrop auth-gate-backdrop" onClick={() => setShowAuthModal(false)}>
+          <div className="auth-gate-modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="btn-secondary btn-sm auth-gate-close"
+              onClick={() => setShowAuthModal(false)}
+              title="Закрыть"
+            >
+              <X size={18} />
+            </button>
+            <AuthScreen
+              lang={lang}
+              onChangeLang={setLang}
+              theme={theme}
+              onChangeTheme={setTheme}
+              onAuthenticated={handleAuthenticated}
+            />
           </div>
-        </nav>
+        </div>
+      )}
 
-        {/* Booking Modal */}
-        {bookingDoctor && (
-          <BookingModal
-            doctor={bookingDoctor}
-            user={user}
-            lang={lang}
-            onClose={() => setBookingDoctor(null)}
-            onRequireAuth={() => {
-              setBookingDoctor(null);
-              setTab('settings');
-            }}
-            onBooked={async (appt) => {
-              setBookingDoctor(null);
-              await Promise.all([refreshPublicData(), refreshPrivateData()]);
-              showToast(
-                'Запись подтверждена!',
-                `${appt.doctorName} • ${appt.appointmentDate} в ${appt.startTime?.slice(0, 5)}${appt.queueTicket ? ` • Талон ${appt.queueTicket}` : ''}`
-              );
-            }}
-          />
-        )}
+      {/* City Picker Modal */}
+      {showCityModal && (
+        <div className="modal-backdrop" onClick={() => setShowCityModal(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <h3 style={{ fontSize: 18 }}>Выберите город</h3>
+              <button className="btn-secondary btn-sm" onClick={() => setShowCityModal(false)} style={{ padding: 6 }}>
+                <X size={17} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: '100%', marginBottom: 12 }}
+              onClick={handleAutoDetectCity}
+            >
+              <LocateFixed size={16} /> Определить автоматически
+            </button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {CITIES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={city === c ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}
+                  style={{ padding: '11px 12px', justifyContent: 'center' }}
+                  onClick={() => {
+                    setCity(c);
+                    setShowCityModal(false);
+                    showToast('Город изменён', `Показаны клиники, врачи и анализы г. ${c}`);
+                  }}
+                >
+                  <MapPin size={14} /> {c}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
-        {/* Notifications & Live Queue Modal */}
-        {showNotifModal && (
-          <NotificationsModal
-            notifications={notifications}
-            liveQueue={liveQueue}
-            onMarkRead={async () => {
-              if (!user) return;
-              await apiFetch('/queue/notifications/read-all', { method: 'POST' });
-              setNotifications((prev) => prev.map((n) => ({ ...n, readFlag: true })));
-            }}
-            onClose={() => setShowNotifModal(false)}
-          />
-        )}
-      </div>
-    </>
+      {/* Booking Modal with Sana Wallet Escrow Support */}
+      {bookingDoctor && (
+        <BookingModal
+          doctor={bookingDoctor}
+          user={user}
+          lang={lang}
+          walletBalance={wallet?.balance ?? null}
+          onClose={() => setBookingDoctor(null)}
+          onRequireAuth={() => {
+            setBookingDoctor(null);
+            requireAuth();
+          }}
+          onBooked={async (appt) => {
+            setBookingDoctor(null);
+            showToast('Запись подтверждена!', `${appt.doctorName} · ${appt.appointmentDate} в ${String(appt.startTime).slice(0, 5)}`);
+            await refreshPrivateData();
+            await refreshPublicData(city);
+          }}
+        />
+      )}
+
+      {/* Notifications Modal */}
+      {showNotifModal && (
+        <NotificationsModal
+          notifications={notifications}
+          onClose={() => setShowNotifModal(false)}
+          onMarkAllRead={async () => {
+            await apiFetch('/queue/notifications/read-all', { method: 'POST' }).catch(() => {});
+            refreshPrivateData().catch(() => {});
+          }}
+        />
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="toast-banner" onClick={() => setToast(null)}>
+          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{toast.title}</div>
+          {toast.message && <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 2 }}>{toast.message}</div>}
+        </div>
+      )}
+    </div>
   );
 }

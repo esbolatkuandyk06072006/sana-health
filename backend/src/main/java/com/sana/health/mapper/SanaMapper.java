@@ -60,7 +60,11 @@ public class SanaMapper {
             doc.getLanguages(),
             doc.isAvailable(),
             nextDate,
-            nextTime
+            nextTime,
+            doc.getCity(),
+            doc.getClinic() != null ? doc.getClinic().getId() : null,
+            doc.getClinic() != null ? doc.getClinic().getName() : "Клиника Sana",
+            doc.getClinic() != null ? doc.getClinic().getType().name() : "PAID"
         );
     }
 
@@ -87,7 +91,11 @@ public class SanaMapper {
             a.getReason(),
             a.getDoctorNotes(),
             a.getVersion(),
-            a.getCreatedAt()
+            a.getCreatedAt(),
+            a.getPaidAmount(),
+            a.getPaymentStatus(),
+            a.getVisitVerificationStatus(),
+            a.getDisputeReason()
         );
     }
 
@@ -111,7 +119,9 @@ public class SanaMapper {
             lab.getReferenceRange(),
             lab.getStatus(),
             lab.getPerformedAt(),
-            lab.getDoctorName()
+            lab.getDoctorName(),
+            lab.getCategory(),
+            lab.getVerificationCode()
         );
     }
 

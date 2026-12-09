@@ -1,6 +1,7 @@
 package com.sana.health.controller;
 
 import com.sana.health.dto.ClinicalDtos.*;
+import com.sana.health.dto.PlatformDtos.DisputeVisitRequest;
 import com.sana.health.security.UserPrincipal;
 import com.sana.health.service.AppointmentService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -70,11 +71,30 @@ public class AppointmentController {
     }
 
     @PostMapping("/{id}/cancel")
-    @Operation(summary = "Отменить запись на приём")
+    @Operation(summary = "Отменить запись на приём (с автовозвратом средств в Кошелёк)")
     public AppointmentDto cancel(
         @PathVariable Long id,
         @AuthenticationPrincipal UserPrincipal principal
     ) {
         return appointmentService.cancelAppointment(id, principal.getId(), principal.getRole());
+    }
+
+    @PostMapping("/{id}/confirm-visit")
+    @Operation(summary = "Подтвердить, что пациент действительно был на приёме (защита оплаты)")
+    public AppointmentDto confirmVisit(
+        @PathVariable Long id,
+        @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return appointmentService.confirmVisitByPatient(id, principal.getId());
+    }
+
+    @PostMapping("/{id}/dispute-visit")
+    @Operation(summary = "Пожаловаться на фиктивный приём (защита от приписок + возврат оплаты)")
+    public AppointmentDto disputeVisit(
+        @PathVariable Long id,
+        @AuthenticationPrincipal UserPrincipal principal,
+        @Valid @RequestBody DisputeVisitRequest request
+    ) {
+        return appointmentService.disputeVisitByPatient(id, principal.getId(), request.reason());
     }
 }

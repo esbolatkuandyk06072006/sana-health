@@ -34,6 +34,7 @@ public class SanaMainFrame extends JFrame {
     private DoctorsPanel doctorsPanel;
     private BaymaxChatPanel baymaxChatPanel;
     private EmrPanel emrPanel;
+    private WalletLabsPanel walletLabsPanel;
     private DoctorWorkspacePanel doctorWorkspacePanel;
     private AdminPanel adminPanel;
     private SettingsPanel settingsPanel;
@@ -175,6 +176,7 @@ public class SanaMainFrame extends JFrame {
             addNavItem(navList, "settings", "⚙  " + DesktopI18n.t("navSettings"));
         } else {
             addNavItem(navList, "home", "🏠  " + DesktopI18n.t("navHome"));
+            addNavItem(navList, "wallet_labs", "🏥  Клиники и Кошелёк");
             addNavItem(navList, "doctors", "🩺  " + DesktopI18n.t("navDoctors"));
             addNavItem(navList, "ai", "✨  " + DesktopI18n.t("navAi"));
             addNavItem(navList, "emr", "📋  " + DesktopI18n.t("navEmr"));
@@ -264,6 +266,7 @@ public class SanaMainFrame extends JFrame {
             if (homePanel != null) homePanel.refresh();
         });
         emrPanel = new EmrPanel(ctx);
+        walletLabsPanel = new WalletLabsPanel(ctx);
         doctorWorkspacePanel = new DoctorWorkspacePanel(ctx);
         adminPanel = new AdminPanel(ctx);
         settingsPanel = new SettingsPanel(
@@ -277,6 +280,7 @@ public class SanaMainFrame extends JFrame {
         );
 
         screenDeck.add(homePanel, "home");
+        screenDeck.add(walletLabsPanel, "wallet_labs");
         screenDeck.add(doctorsPanel, "doctors");
         screenDeck.add(baymaxChatPanel, "ai");
         screenDeck.add(emrPanel, "emr");
@@ -311,6 +315,7 @@ public class SanaMainFrame extends JFrame {
 
         switch (tabId) {
             case "home" -> homePanel.refresh();
+            case "wallet_labs" -> walletLabsPanel.refresh();
             case "doctors" -> doctorsPanel.refresh();
             case "ai" -> baymaxChatPanel.refresh();
             case "emr" -> emrPanel.refresh();

@@ -4,12 +4,13 @@ import { apiFetch } from '../lib/api';
 import { getSpecialtyLabel } from '../lib/i18n';
 import { Avatar } from './Avatar';
 
-export function BookingModal({ doctor, user, lang, onClose, onBooked, onRequireAuth }) {
+export function BookingModal({ doctor, user, lang, walletBalance = null, onClose, onBooked, onRequireAuth }) {
   const todayStr = new Date().toISOString().slice(0, 10);
   const [date, setDate] = useState(doctor?.nextAvailableDate || todayStr);
   const [slots, setSlots] = useState([]);
   const [selectedTime, setSelectedTime] = useState('');
   const [reason, setReason] = useState('');
+  const [payWithWallet, setPayWithWallet] = useState(true);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +49,7 @@ export function BookingModal({ doctor, user, lang, onClose, onBooked, onRequireA
           appointmentDate: date,
           startTime: `${selectedTime}:00`,
           reason: reason.trim() || 'Консультация врача',
+          payWithWallet,
         },
       });
       onBooked(appt);
@@ -79,6 +81,14 @@ export function BookingModal({ doctor, user, lang, onClose, onBooked, onRequireA
             </div>
           </div>
         </div>
+
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--accent-soft)', marginBottom: 14, cursor: 'pointer', fontSize: 13 }}>
+          <span>
+            <b>Оплатить с Кошелька Sana</b> (резерв с защитой от приписок)
+            {walletBalance != null && <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>Доступно: {walletBalance.toLocaleString()} ₸</span>}
+          </span>
+          <input type="checkbox" checked={payWithWallet} onChange={(e) => setPayWithWallet(e.target.checked)} />
+        </label>
 
         <form onSubmit={handleBook} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>

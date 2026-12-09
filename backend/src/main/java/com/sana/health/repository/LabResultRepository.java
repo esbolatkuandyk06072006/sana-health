@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface LabResultRepository extends JpaRepository<LabResult, Long> {
     List<LabResult> findByMedicalRecordPatientIdOrderByPerformedAtDesc(Long patientId);
+    List<LabResult> findByMedicalRecordIdOrderByPerformedAtDesc(Long medicalRecordId);
 }

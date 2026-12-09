@@ -23,12 +23,14 @@ public class DoctorController {
     }
 
     @GetMapping
-    @Operation(summary = "Список врачей с поиском и фильтром по специальности")
+    @Operation(summary = "Список врачей с поиском, фильтром по специальности, городу и клинике")
     public List<DoctorDto> listDoctors(
         @RequestParam(required = false) String q,
-        @RequestParam(required = false) String specialty
+        @RequestParam(required = false) String specialty,
+        @RequestParam(required = false) String city,
+        @RequestParam(required = false) Long clinicId
     ) {
-        return doctorService.listDoctors(q, specialty);
+        return doctorService.listDoctors(q, specialty, city, clinicId);
     }
 
     @GetMapping("/{doctorId}")

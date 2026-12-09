@@ -89,8 +89,9 @@ public class SanaAiService {
             throw new IllegalStateException("No AI triage strategy available");
         }
 
-        // Match real doctors from DB and compute nearest available slot
-        List<AiRecommendedDoctorDto> recommendedDoctors = findRecommendedDoctors(triage.recommendedSpecialty());
+        // Match real doctors from DB (prioritizing selected city) — empty if gibberish/off-topic/greeting!
+        String preferredCity = (req.city() != null && !req.city().isBlank()) ? req.city().trim() : user.getCity();
+        List<AiRecommendedDoctorDto> recommendedDoctors = findRecommendedDoctors(triage.recommendedSpecialty(), preferredCity);
 
         AiChatMessage assistantMsg = new AiChatMessage();
         assistantMsg.setUser(user);
@@ -116,7 +117,10 @@ public class SanaAiService {
         chatRepository.deleteByUserId(userId);
     }
 
-    private List<AiRecommendedDoctorDto> findRecommendedDoctors(String specialty) {
+    private List<AiRecommendedDoctorDto> findRecommendedDoctors(String specialty, String city) {
+        if (specialty == null || specialty.isBlank()) {
+            return List.of();
+        }
         List<DoctorProfile> docs = doctorProfileRepository.findBySpecialtyIgnoreCaseOrderByRatingDesc(specialty);
         if (docs.isEmpty()) {
             docs = doctorProfileRepository.findBySpecialtyIgnoreCaseOrderByRatingDesc("Therapist");
@@ -124,11 +128,25 @@ public class SanaAiService {
         if (docs.isEmpty()) {
             docs = doctorProfileRepository.findByAvailableTrueOrderByRatingDesc();
         }
+        // Prioritize doctors in the selected city
+        if (city != null && !city.isBlank()) {
+            String targetCity = city.trim();
+            List<DoctorProfile> cityDocs = docs.stream()
+                .filter(d -> d.getCity().equalsIgnoreCase(targetCity))
+                .toList();
+            if (!cityDocs.isEmpty()) {
+                docs = cityDocs;
+            }
+        }
         // Also add a Therapist as a secondary option if only 1 specialist found
         if (docs.size() == 1 && !"Therapist".equalsIgnoreCase(specialty)) {
             List<DoctorProfile> therapists = doctorProfileRepository.findBySpecialtyIgnoreCaseOrderByRatingDesc("Therapist");
             if (!therapists.isEmpty()) {
-                docs = List.of(docs.get(0), therapists.get(0));
+                DoctorProfile second = therapists.stream()
+                    .filter(d -> city == null || d.getCity().equalsIgnoreCase(city))
+                    .findFirst()
+                    .orElse(therapists.get(0));
+                docs = List.of(docs.get(0), second);
             }
         }
 
@@ -147,7 +165,9 @@ public class SanaAiService {
                 doc.getRating(),
                 doc.getConsultationFee(),
                 date,
-                time
+                time,
+                doc.getCity(),
+                doc.getClinic() != null ? doc.getClinic().getName() : "Клиника Sana"
             );
         }).toList();
     }
